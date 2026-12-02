@@ -17,7 +17,11 @@ final class AppState: ObservableObject {
     @Published var frontApp: NSRunningApplication? = NSWorkspace.shared.frontmostApplication
     @Published var appColor = Color.blue
     @Published var nowPlaying: NowPlaying?
-    @Published var nowPlayingProgress: Float = 0
+    /// kept outside AppState: it changes every second, and only the views that show it should redraw
+    var nowPlayingProgress: Float {
+        get { PlaybackProgress.shared.value }
+        set { PlaybackProgress.shared.value = newValue }
+    }
     @Published var suggestions = Suggestions()
     @Published var emojiCategory = 1
     @Published var spaces = (count: 1, current: 0)
@@ -379,8 +383,10 @@ final class AppState: ObservableObject {
         Filmstrip.shared.load(c?.video == true ? c?.filePath : nil)
         Artwork.shared.load(showsSpotifyPlayer ? c?.artworkURL : nil)
         // the sound bar listens to Spotify's audio only while the Spotify player is visible and playing
+        // (the app area, where the player sits, isn't on the bar in Dock or other bar modes)
+        let showsAppArea = activeBarMode == .app && [.app, .brightness, .volume].contains(panel)
         AudioCapture.shared.update(isOn: showsSpotifyPlayer && c?.source == NowPlaying.spotify && c?.isPlaying == true
-                                       && (frontBundleID == NowPlaying.spotify || showsSpotifyHere || panel == .nowPlaying))
+                                       && ((showsAppArea && (frontBundleID == NowPlaying.spotify || showsSpotifyHere)) || panel == .nowPlaying))
         if let c, Date().timeIntervalSince(lastScrub) > 1.5 { nowPlayingProgress = Float(c.position / c.duration) }
         if c == nil && panel == .nowPlaying { panel = .app }
     }
@@ -758,4 +764,9 @@ final class AppState: ObservableObject {
 
 extension Array {
     var nilIfEmpty: [Element]? { isEmpty ? nil : self }
+}
+
+final class PlaybackProgress: ObservableObject {
+    static let shared = PlaybackProgress()
+    @Published var value: Float = 0
 }

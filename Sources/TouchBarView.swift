@@ -494,7 +494,7 @@ struct PlayerControls: View {
              buttonWidth: Metrics.narrowWidth + 2)
         if c.video {
             FilmstripView(d: d)
-            Text(TimeFormat.typeText(Double(d.nowPlayingProgress) * c.duration) + " / " + TimeFormat.typeText(c.duration))
+            ElapsedText(duration: c.duration)
                 .font(.bar(10)).monospacedDigit().foregroundStyle(d.theme.barText.opacity(0.6))
                 .frame(width: TimeFormat.pairWidth(c.duration))
         } else {
@@ -514,9 +514,17 @@ enum TimeFormat {
     static func pairWidth(_ duration: Double) -> CGFloat { duration >= 3600 ? 100 : 70 }
 }
 
+/// "elapsed / duration"
+struct ElapsedText: View {
+    @ObservedObject var progress = PlaybackProgress.shared
+    let duration: Double
+    var body: some View { Text(TimeFormat.typeText(Double(progress.value) * duration) + " / " + TimeFormat.typeText(duration)) }
+}
+
 struct TrackProgress: View {
     @ObservedObject var d: AppState
     let c: NowPlaying
+    @ObservedObject var progress = PlaybackProgress.shared
     var body: some View {
         VStack(spacing: 2) {
             HStack {
@@ -539,6 +547,7 @@ struct FilmstripView: View {
     @ObservedObject var d: AppState
     let source: Source
     @ObservedObject private var filmstrip: Filmstrip
+    @ObservedObject private var progress = PlaybackProgress.shared
     @StateObject private var b = PressState()
 
     init(d: AppState, source: Source = .quickTime) {

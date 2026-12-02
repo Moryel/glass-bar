@@ -199,17 +199,28 @@ struct SpotifyPlayer: View {
                       .init(symbol: "forward.fill") { d.nowPlayingCommand { $0.next() } }],
              buttonWidth: Metrics.narrowWidth + 2)
 
-        HStack(spacing: 6) {
-            // times have fixed widths because fixedSize truncates text on the Touch Bar
-            Text(TimeFormat.typeText(Double(d.nowPlayingProgress) * c.duration)).frame(width: 34, alignment: .trailing)
-            GlassSlider(value: $d.nowPlayingProgress, isThin: true, onValueChange: { d.scrubNowPlaying($0) }).frame(height: 10)
-            Text("-" + TimeFormat.typeText(c.duration * (1 - Double(d.nowPlayingProgress)))).frame(width: 38, alignment: .leading)
-        }
+        SpotifyTimes(d: d, duration: c.duration)
         .font(.bar(10)).monospacedDigit().foregroundStyle(ink.opacity(0.6))
         .padding(.horizontal, 4)
 
         SoundBars(isPlaying: c.isPlaying, colors: d.waveColor.color.map { [$0] } ?? (theme.isSkin ? [theme.waveColor] : artwork.colors), style: d.waveStyle)
             .frame(width: d.waveWidth.points, height: 20).padding(.trailing, 4)
+    }
+}
+
+/// The track's times and position; redraws every second on its own, not the whole player.
+private struct SpotifyTimes: View {
+    @ObservedObject var d: AppState
+    let duration: Double
+    @ObservedObject var progress = PlaybackProgress.shared
+
+    var body: some View {
+        HStack(spacing: 6) {
+            // times have fixed widths because fixedSize truncates text on the Touch Bar
+            Text(TimeFormat.typeText(Double(progress.value) * duration)).frame(width: 34, alignment: .trailing)
+            GlassSlider(value: $progress.value, isThin: true, onValueChange: { d.scrubNowPlaying($0) }).frame(height: 10)
+            Text("-" + TimeFormat.typeText(duration * (1 - Double(progress.value)))).frame(width: 38, alignment: .leading)
+        }
     }
 }
 
