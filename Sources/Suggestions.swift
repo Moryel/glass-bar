@@ -110,6 +110,8 @@ enum Emoji {
 /// A strip scrolled with the finger that glides with momentum on release and bounces at the edges (NSScrubber in the original).
 final class ScrollState: ObservableObject {
     @Published var offset: CGFloat = 0
+    /// when a strip last started scrolling; a press that began before it doesn't open anything
+    static var scrolledAt = Date.distantPast
     var startOffset: CGFloat = 0
     var isDragging = false
     var contentWidth: CGFloat = 0
@@ -198,7 +200,7 @@ struct ScrollingStrip<Content: View>: View {
                 .simultaneousGesture(DragGesture(minimumDistance: 6)
                     .onChanged { e in
                         guard k.isDragging || !isLocked() else { return }
-                        if !k.isDragging { k.isDragging = true; k.startOffset = k.offset; k.cancelReturn() }
+                        if !k.isDragging { k.isDragging = true; k.startOffset = k.offset; k.cancelReturn(); ScrollState.scrolledAt = Date() }
                         var x = k.startOffset + e.translation.width
                         // rubber-band resistance at the edges
                         if x > 0 { x = x / 3 } else if x < minOffset { x = minOffset + (x - minOffset) / 3 }
