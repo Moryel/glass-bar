@@ -198,6 +198,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             // the bar goes away, then a wake brings it back
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { DFR.dismiss(self.modalTouchBar) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 7) { NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil) }
+        case "motion":
+            // the fluid changes one after another (with -barMode app, and -testSlowMotion to look at single frames)
+            let steps: [(Double, () -> Void)] = [
+                (3, { self.state.panel = .brightness }), (9, { self.state.panel = .app }),
+                (15, { self.state.panel = .expanded }), (21, { self.state.panel = .app }),
+                (27, { self.state.objectWillChange.send(); self.state.previewBundleID = "com.apple.Safari" }),
+                (33, { self.state.objectWillChange.send(); self.state.previewBundleID = "com.apple.calculator" }),
+            ]
+            for (t, step) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: step) }
         case "feedback": DispatchQueue.main.asyncAfter(deadline: .now() + 1) { FeedbackWindow.open() }
         case "themeZip":
             // a theme zipped for sharing and installed back from that zip (-testTheme <id>)
@@ -239,6 +248,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
                 if let cg = r.cgImage { try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path)) }
             }
         }
+        // fluid changes drawn at fixed points of their progress: -testMorphFrames /folder (with -barMode app)
+        if let dir = UserDefaults.standard.string(forKey: "testMorphFrames") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.drawMorphFrames(URL(fileURLWithPath: dir)) }
+        }
+    }
+
+    @MainActor private func drawMorphFrames(_ dir: URL) {
+        @MainActor func save<V: View>(_ v: V, _ name: String) {
+            let r = ImageRenderer(content: v)
+            r.scale = 2
+            r.proposedSize = ProposedViewSize(width: state.width, height: Metrics.barHeight)
+            if let cg = r.cgImage { try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent(name + ".png")) }
+        }
+        let steps: [CGFloat] = [0, 0.15, 0.3, 0.5, 0.7, 0.85, 1]
+        for (panel, name) in [(AppState.Panel.app, "app"), (.brightness, "bright"), (.expanded, "expand")] {
+            for p in steps where panel != .app || p == 1 {
+                state.panel = panel
+                save(TouchBarView(d: state).environment(\.morphProgress, p), "\(name)_\(Int(p * 100))")
+            }
+        }
+        state.panel = .app
+        // two apps crossing
+        let old = AppState(), new = AppState()
+        old.isPreview = true; new.isPreview = true
+        old.theme = state.theme; new.theme = state.theme
+        old.previewBundleID = "com.apple.Safari"; new.previewBundleID = "com.apple.calculator"
+        for p in steps {
+            let v = ZStack(alignment: .leading) {
+                HStack(spacing: Metrics.spacing) { SafariControls(d: old) }.modifier(LiquidSwap(p: 1 - p, isInsertion: false))
+                HStack(spacing: Metrics.spacing) { CalculatorControls(d: new) }.modifier(LiquidSwap(p: p, isInsertion: true))
+            }
+            .frame(width: state.width - 300, height: Metrics.barHeight).background(Color.black)
+            .environment(\.theme, state.theme).font(state.theme.font(14))
+            save(v, "swap_\(Int(p * 100))")
+        }
+        SystemControl.log("test: morph frames in \(dir.path)")
     }
 
     // opening the app again from Finder or Launchpad while it runs shows the store

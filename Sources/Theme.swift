@@ -11,6 +11,8 @@ struct Theme: Codable, Equatable, Identifiable {
     enum Style: String, Codable, CaseIterable { case classic, minimal }
     enum FontDesign: String, Codable, CaseIterable { case standard, rounded, monospaced, serif }
     enum FontWeight: String, Codable, CaseIterable { case regular, medium, semibold, bold }
+    /// standard: panels fade in; fluid: they grow out of the button that opened them and apps flow into each other
+    enum Motion: String, Codable, CaseIterable { case standard, fluid }
 
     var id: String
     var name: String
@@ -36,6 +38,7 @@ struct Theme: Codable, Equatable, Identifiable {
     var fontWeight = FontWeight.medium
     /// Backdrop raw value applied with the theme; empty leaves the user's background
     var backdrop = ""
+    var motion = Motion.standard
     /// per-role looks ("active", "primary", "accent", "operator", "suggestions"); glass themes use only `fill`
     var roles: [String: LayerPatch] = [:]
     var skin: Skin? = nil
@@ -46,7 +49,7 @@ struct Theme: Codable, Equatable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, author, version, style, glassColor, glass, edge, glow, shadow, bounce, cornerRadius, textColor, accent,
-             sliderColor, fontDesign, fontWeight, backdrop, roles, skin, widget
+             sliderColor, fontDesign, fontWeight, backdrop, motion, roles, skin, widget
     }
 
     static let classic = Theme(id: "classic", name: "Classic")
@@ -55,7 +58,9 @@ struct Theme: Codable, Equatable, Identifiable {
                                 cornerRadius: 6, fontWeight: .semibold)
     static let neon = Theme(id: "neon", name: "Neon", style: .minimal, glassColor: "#4DE8FF", glass: 1.5, edge: 1.6, glow: 1.6,
                             textColor: "#E8FDFF", accent: "#FF3EA5", sliderColor: "#4DE8FF", fontDesign: .rounded)
-    static let builtIns = [classic, minimal, graphite, neon]
+    static let liquid = Theme(id: "liquid", name: "Liquid", style: .minimal, glass: 1.15, edge: 1.3, glow: 1.3, bounce: 1.4,
+                              accent: "#0A84FF", fontDesign: .rounded, motion: .fluid)
+    static let builtIns = [classic, minimal, graphite, neon, liquid]
 
     /// The theme on the bar, for views that are drawn outside the environment (fonts in `Font.bar`).
     static var current = Theme.classic
@@ -120,7 +125,7 @@ extension Theme {
         read(.glass, \.glass); read(.edge, \.edge); read(.glow, \.glow); read(.shadow, \.shadow); read(.bounce, \.bounce)
         read(.cornerRadius, \.cornerRadius); read(.textColor, \.textColor); read(.accent, \.accent); read(.sliderColor, \.sliderColor)
         read(.fontDesign, \.fontDesign); read(.fontWeight, \.fontWeight); read(.backdrop, \.backdrop)
-        read(.widget, \.widget)
+        read(.motion, \.motion); read(.widget, \.widget)
         let problems = ThemeProblems.collect {
             if c.contains(.roles) {
                 if let n = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: .roles) {
@@ -162,7 +167,7 @@ extension Theme {
             try put(.style, \.style); try put(.glassColor, \.glassColor); try put(.glass, \.glass); try put(.edge, \.edge)
             try put(.glow, \.glow); try put(.shadow, \.shadow); try put(.cornerRadius, \.cornerRadius)
         }
-        try put(.bounce, \.bounce)
+        try put(.bounce, \.bounce); try put(.motion, \.motion)
         if !roles.isEmpty { try c.encode(roles, forKey: .roles) }
         try c.encodeIfPresent(skin, forKey: .skin)
         try c.encodeIfPresent(widget, forKey: .widget)

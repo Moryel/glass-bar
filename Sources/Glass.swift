@@ -30,6 +30,11 @@ enum Springs {
     static func release(_ t: Theme) -> Animation { t.isMinimal ? minimalRelease : release }
     /// while following the finger
     static let follow = Animation.interactiveSpring(response: 0.22, dampingFraction: 0.7)
+    /// panel changes; fluid themes take a little longer and settle softly. -testSlowMotion <factor> slows them for checking frames
+    static func panels(_ t: Theme) -> Animation {
+        t.motion == .fluid ? .spring(response: 0.58 * slow, dampingFraction: 0.8) : .spring(response: 0.45 * slow, dampingFraction: 0.8)
+    }
+    private static let slow = max(1, UserDefaults.standard.double(forKey: "testSlowMotion"))
 }
 
 /// Live state of a touch on a button (a class because SwiftUI's @State is a macro this toolchain can't expand).
@@ -349,6 +354,7 @@ struct GlassButton<Label: View>: View {
             .frame(height: Metrics.buttonHeight)
             .modifier(LiquidPress(role: highlight, isScrollable: isScrollable, onSlide: onSlide, onSlideEnd: onSlideEnd, action: action))
             .frame(height: Metrics.buttonHeight)
+            .modifier(FlowingButton())
     }
 
     /// Press and slide changes the value (the original brightness/volume behavior).
@@ -414,6 +420,7 @@ struct ButtonGroup: View {
         }
         .frame(height: Metrics.buttonHeight)
         .background { if !theme.splitsGroups { GroupBackground(role: backgroundTint) } }
+        .modifier(FlowingButton())
     }
 }
 
@@ -565,4 +572,115 @@ struct FocusIn: ViewModifier {
 
 extension AnyTransition {
     static var focusIn: AnyTransition { .modifier(active: FocusIn(p: 0), identity: FocusIn(p: 1)) }
+}
+
+// MARK: fluid motion
+
+/// How far a fluid change has come, 0 → 1. A `.morph` transition animates it; the panel reads it to grow out of its button.
+/// Put the panel in a stack and the transition on the stack: the view that has the transition never sees the value change.
+private struct MorphProgressKey: EnvironmentKey { static let defaultValue: CGFloat = 1 }
+extension EnvironmentValues {
+    var morphProgress: CGFloat {
+        get { self[MorphProgressKey.self] }
+        set { self[MorphProgressKey.self] = newValue }
+    }
+}
+
+struct MorphProgress: ViewModifier, Animatable {
+    var p: CGFloat
+    var animatableData: CGFloat {
+        get { p }
+        set { p = newValue }
+    }
+    func body(content: Content) -> some View { content.environment(\.morphProgress, p) }
+}
+
+/// One app's controls giving way to the next, as a wave from left to right. `t` is the whole change, 0 → 1.
+struct Flow: Equatable {
+    var t: CGFloat
+    let isArriving: Bool
+    /// the wave needs half the time to cross the bar, each button the other half to change
+    func progress(at x: CGFloat) -> CGFloat { min(1, max(0, (t - min(1, max(0, x)) * 0.5) / 0.5)) }
+}
+
+private struct FlowKey: EnvironmentKey { static let defaultValue: Flow? = nil }
+extension EnvironmentValues {
+    var flow: Flow? {
+        get { self[FlowKey.self] }
+        set { self[FlowKey.self] = newValue }
+    }
+}
+
+/// A button riding the wave: the old one is squeezed ahead of it, the new one stretches out behind it in its place.
+struct FlowingButton: ViewModifier {
+    @Environment(\.flow) private var flow
+
+    func body(content: Content) -> some View {
+        if let f = flow {
+            content.visualEffect { v, g in
+                let frame = g.frame(in: .named("flow")), width = g.bounds(of: .named("flow"))?.width ?? 1
+                let p = f.progress(at: frame.midX / max(1, width))
+                let rest = f.isArriving ? 1 - p : p   // 0 at rest, 1 gone
+                let eased = rest * rest * (3 - 2 * rest)
+                return v
+                    .scaleEffect(x: 1 - 0.45 * eased, y: 1 - 0.22 * eased, anchor: f.isArriving ? .leading : .trailing)
+                    .blur(radius: 5 * eased)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+struct LiquidSwap: ViewModifier, Animatable {
+    var p: CGFloat
+    let isInsertion: Bool
+    var animatableData: CGFloat {
+        get { p }
+        set { p = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let t = isInsertion ? p : 1 - p
+        // the new controls are there before the old ones are gone, so the bar never goes dark in between
+        content
+            .environment(\.flow, Flow(t: t, isArriving: isInsertion))
+            .coordinateSpace(name: "flow")
+            .mask(LinearGradient(stops: isInsertion
+                    ? [.init(color: .black, location: 2 * t - 0.65), .init(color: .clear, location: 2 * t - 0.2)]
+                    : [.init(color: .clear, location: 2 * t - 0.6), .init(color: .black, location: 2 * t - 0.15)],
+                                 startPoint: .leading, endPoint: .trailing))
+    }
+}
+
+extension AnyTransition {
+    static var morph: AnyTransition { .modifier(active: MorphProgress(p: 0), identity: MorphProgress(p: 1)) }
+    static var liquidSwap: AnyTransition {
+        .asymmetric(insertion: .modifier(active: LiquidSwap(p: 0, isInsertion: true), identity: LiquidSwap(p: 1, isInsertion: true)),
+                    removal: .modifier(active: LiquidSwap(p: 0, isInsertion: false), identity: LiquidSwap(p: 1, isInsertion: false)))
+    }
+}
+
+/// Fluid: unfolds from the collapsed Control Strip (`from`, in the bar) to its full width, like a fan opening leftward.
+struct Unfold: ViewModifier {
+    let p: CGFloat
+    let from: CGRect?
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(x: 0.72 + 0.28 * p, anchor: .trailing)
+            .blur(radius: max(0, 1 - p) * 2)
+            // hides the old buttons under the strip until they have faded
+            .background(Color.black.opacity(Double(min(1, max(0, (1 - p) * 4)))))
+            .mask {
+                GeometryReader { g in
+                    let start = min(from?.width ?? g.size.width * 0.3, g.size.width)
+                    Capsule()
+                        .frame(width: start + (g.size.width - start) * max(0, p))
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+            // melts into the small strip at the very start and end
+            .opacity(Double(min(1, max(0, p * 4))))
+    }
 }

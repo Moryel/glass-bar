@@ -62,6 +62,8 @@ final class AppState: ObservableObject {
     @Published var liveSlider: Panel?
     /// frames of the brightness/volume buttons in the bar (the pop-up slider opens to their left)
     var buttonFrames: [Panel: CGRect] = [:]
+    /// the collapsed Control Strip in the bar; a fluid theme unfolds the full strip out of it
+    var collapsedStripFrame: CGRect?
 
     // MARK: settings
     @Published var theme = ThemeStore.shared.theme(id: Defaults.string("theme")) ?? .classic { didSet { if !isPreview { Defaults.set("theme", theme.id); Theme.current = theme } } }

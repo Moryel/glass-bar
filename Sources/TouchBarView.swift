@@ -29,8 +29,9 @@ struct TouchBarView: View {
             // while pressing and sliding the button stays in the hierarchy so the finger's movement isn't cut off
             .allowsHitTesting((sliderPanel == nil && d.popover == nil) || d.liveSlider != nil || d.isDraggingPopover)
             if let k = sliderPanel {
-                PopUpSlider(d: d, k: k, isClosable: d.liveSlider == nil)
-                    .transition(.opacity)
+                ZStack { PopUpSlider(d: d, k: k, isClosable: d.liveSlider == nil) }
+                    .transition(d.theme.motion == .fluid ? .morph : .opacity)
+                    .zIndex(1) // a view on its way out would drop below the bar
             }
             if let a = d.popover, sliderPanel == nil {
                 PopoverView(d: d, a: a)
@@ -53,7 +54,7 @@ struct TouchBarView: View {
         .environment(\.theme, d.theme)
         .font(d.theme.font(14))
         .textCase(d.theme.letterCase)
-        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: d.animationKey)
+        .animation(Springs.panels(d.theme), value: d.animationKey)
     }
 }
 
@@ -67,7 +68,7 @@ struct MainArea: View {
 
     @ViewBuilder private var currentPanel: some View {
         switch d.panel {
-        case .expanded: ExpandedControlStrip(d: d, isClosable: true).transition(.focusIn)
+        case .expanded: HStack(spacing: 0) { ExpandedControlStrip(d: d, isClosable: true) }.transition(d.theme.motion == .fluid ? .morph : .focusIn).zIndex(1)
         case .nowPlaying: NowPlayingBar(d: d).transition(.focusIn)
         case .tabs: TabsBar(d: d).transition(.focusIn)
         case .emoji: EmojiBar(d: d).transition(.focusIn)
@@ -185,6 +186,11 @@ struct CollapsedControlStrip: View {
             if let c = d.nowPlaying { NowPlayingButton(d: d, c: c).transition(.focusIn) }
             ForEach(d.stripButtons, id: \.self) { StripButtonView(d: d, t: $0) }
         }
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { d.collapsedStripFrame = g.frame(in: .named("bar")) }
+                .onChange(of: g.frame(in: .named("bar"))) { _, r in d.collapsedStripFrame = r }
+        })
     }
 }
 
@@ -312,7 +318,17 @@ struct AppIcon: View {
 struct ExpandedControlStrip: View {
     @ObservedObject var d: AppState
     var isClosable = true
+    @Environment(\.morphProgress) private var p
+
     var body: some View {
+        if d.theme.motion == .fluid {
+            strip.modifier(Unfold(p: p, from: d.collapsedStripFrame))
+        } else {
+            strip
+        }
+    }
+
+    private var strip: some View {
         HStack(spacing: Metrics.spacing) {
             if isClosable { GlassButton("xmark", width: Metrics.narrowWidth, action: d.collapse) }
             ButtonGroup(buttons: [.init(symbol: "sun.min.fill") { d.step(.brightnessDown) },
@@ -352,35 +368,62 @@ struct PopUpSlider: View {
     let k: AppState.Panel
     let isClosable: Bool
     static let width: CGFloat = 360
+    /// fluid themes: the box grows out of the button and shrinks back into it
+    @Environment(\.morphProgress) private var morph
 
     var body: some View {
         let isBrightness = k == .brightness
         let buttonFrame = d.buttonFrames[k] ?? CGRect(x: d.width - (isBrightness ? 220 : 160), y: 2, width: Metrics.iconWidth, height: Metrics.buttonHeight)
         let trailingX = buttonFrame.midX - 28, boxWidth = PopUpSlider.width
+        let boxX = max(boxWidth / 2 + 3, trailingX - boxWidth / 2)
+        let e = d.theme.motion == .fluid ? morph : 1
+        // while growing: the left edge runs ahead and the right edge lets go of the button early, making room for the xmark.
+        // The button's icon rides along on the right edge and ends up as the slider's end icon.
+        let early = 1 - pow(1 - min(1, max(0, e)), 2)
+        let left = buttonFrame.minX + (boxX - boxWidth / 2 - buttonFrame.minX) * e
+        let right = buttonFrame.maxX + (boxX + boxWidth / 2 - buttonFrame.maxX) * early
+        let w = max(Metrics.buttonHeight, right - left), x = (left + right) / 2
+        let contents = Double(min(1, max(0, (w - 130) / 120))), closing = min(1, max(0, (e - 0.5) / 0.4))
+        // hides the old buttons under the glass until they have faded
+        let cover = Double(min(1, max(0, (1 - e) * 4)))
         ZStack(alignment: .topLeading) {
+            Capsule().fill(.black).opacity(cover)
+                .frame(width: buttonFrame.width, height: Metrics.buttonHeight)
+                .position(x: buttonFrame.midX, y: Metrics.barHeight / 2)
             HStack(spacing: 12) {
                 // the end icons also step down/up by one, like the original
                 Icon(isBrightness ? "sun.min.fill" : "speaker.fill").font(.bar(12))
                     .frame(width: 30, height: Metrics.buttonHeight).contentShape(Rectangle())
                     .onTapGesture { d.sliderStep(k, -1) }
-                if isBrightness {
-                    GlassSlider(value: $d.brightness, fillColor: Color(hex: 0x0A84FF), onValueChange: d.setBrightness)
-                } else {
-                    GlassSlider(value: $d.volume, fillColor: Color(hex: 0x0A84FF), onValueChange: d.setVolume)
+                    .opacity(contents)
+                Group {
+                    if isBrightness {
+                        GlassSlider(value: $d.brightness, fillColor: Color(hex: 0x0A84FF), onValueChange: d.setBrightness)
+                    } else {
+                        GlassSlider(value: $d.volume, fillColor: Color(hex: 0x0A84FF), onValueChange: d.setVolume)
+                    }
                 }
+                .frame(width: max(30, w - 96))
+                .opacity(contents)
                 Icon(isBrightness ? "sun.max.fill" : "speaker.wave.3.fill").font(.bar(14))
                     .frame(width: 30, height: Metrics.buttonHeight).contentShape(Rectangle())
                     .onTapGesture { d.sliderStep(k, 1) }
             }
             .foregroundStyle(d.theme.isSkin ? d.theme.layer(nil).text : .white)
             .padding(.horizontal, 6)
-            .frame(width: boxWidth, height: Metrics.buttonHeight)
+            .frame(width: w, height: Metrics.buttonHeight, alignment: .trailing)
+            .clipShape(Rectangle().inset(by: e < 1 ? 0 : -20)) // at full size the pressed knob may stick out
             .background(GlassBackground())
+            .background(Capsule().fill(.black).opacity(cover))
+            // a little jelly squash halfway through
+            .scaleEffect(y: 1 - 0.1 * sin(.pi * e))
             .allowsHitTesting(isClosable)
-            .position(x: max(boxWidth / 2 + 3, trailingX - boxWidth / 2), y: Metrics.barHeight / 2)
+            .position(x: x, y: Metrics.barHeight / 2)
             .transition(.scale(scale: 0.85, anchor: .trailing).combined(with: .opacity))
             if isClosable {
                 GlassButton("xmark", width: Metrics.narrowWidth, action: d.collapse)
+                    .scaleEffect(0.4 + 0.6 * closing)
+                    .opacity(Double(closing))
                     .position(x: buttonFrame.midX, y: Metrics.barHeight / 2)
                     .transition(.focusIn)
             }
@@ -770,48 +813,70 @@ struct AppArea: View {
             }
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in d.showAppOwnControls() })
             }
-            if d.showsSpotifyHere, let c = d.nowPlaying {
-                PlayerControls(d: d, c: c)
-            } else if let l = LayoutStore.shared.layout(for: d.frontBundleID) {
-                LayoutBar(d: d, layout: l)
-            } else {
-            switch d.frontBundleID {
-            case "com.apple.Safari": SafariControls(d: d)
-            case "com.apple.Notes": NotesControls(d: d)
-            case NowPlaying.music, NowPlaying.spotify, NowPlaying.quickTime: MediaAppControls(d: d)
-            case "com.apple.finder": FinderControls(d: d)
-            case "com.apple.mail": MailControls(d: d)
-            case "com.apple.calculator": CalculatorControls(d: d)
-            case "com.apple.iCal": CalendarControls(d: d)
-            case "com.apple.reminders":
-                GlassButton("plus") { d.shortcut(45, .maskCommand, "n") }
-                Spacer(minLength: 0)
-            case Contact.bundleID: ContactsControls(d: d)
-            case "com.apple.Preview": PreviewControls(d: d)
-            case "com.apple.Photos": PhotosControls(d: d)
-            case "com.apple.MobileSMS":
-                GlassButton("square.and.pencil") { d.shortcut(45, .maskCommand, "n") }
-                TapbackButton(d: d)
-                TypingControls(d: d)
-            case "com.apple.TextEdit":
-                TextFormatControls(d: d)
-                TypingControls(d: d)
-            default:
-                // while a text field is focused, like the original: emoji on the left, suggestions on the right
-                GlassButton("face.smiling") { d.panel = .emoji }
-                if d.suggestions.isActive {
-                    Spacer(minLength: 0)
-                    SuggestionStrip(d: d)
+            AppSwap(d: d) {
+                if d.showsSpotifyHere, let c = d.nowPlaying {
+                    PlayerControls(d: d, c: c)
+                } else if let l = LayoutStore.shared.layout(for: d.frontBundleID) {
+                    LayoutBar(d: d, layout: l)
                 } else {
-                    BarText(verbatim: d.frontApp?.localizedName ?? "", size: 12)
-                        .foregroundStyle(d.theme.barText.opacity(0.55))
-                        .padding(.leading, 6)
+                switch d.frontBundleID {
+                case "com.apple.Safari": SafariControls(d: d)
+                case "com.apple.Notes": NotesControls(d: d)
+                case NowPlaying.music, NowPlaying.spotify, NowPlaying.quickTime: MediaAppControls(d: d)
+                case "com.apple.finder": FinderControls(d: d)
+                case "com.apple.mail": MailControls(d: d)
+                case "com.apple.calculator": CalculatorControls(d: d)
+                case "com.apple.iCal": CalendarControls(d: d)
+                case "com.apple.reminders":
+                    GlassButton("plus") { d.shortcut(45, .maskCommand, "n") }
                     Spacer(minLength: 0)
+                case Contact.bundleID: ContactsControls(d: d)
+                case "com.apple.Preview": PreviewControls(d: d)
+                case "com.apple.Photos": PhotosControls(d: d)
+                case "com.apple.MobileSMS":
+                    GlassButton("square.and.pencil") { d.shortcut(45, .maskCommand, "n") }
+                    TapbackButton(d: d)
+                    TypingControls(d: d)
+                case "com.apple.TextEdit":
+                    TextFormatControls(d: d)
+                    TypingControls(d: d)
+                default:
+                    // while a text field is focused, like the original: emoji on the left, suggestions on the right
+                    GlassButton("face.smiling") { d.panel = .emoji }
+                    if d.suggestions.isActive {
+                        Spacer(minLength: 0)
+                        SuggestionStrip(d: d)
+                    } else {
+                        BarText(verbatim: d.frontApp?.localizedName ?? "", size: 12)
+                            .foregroundStyle(d.theme.barText.opacity(0.55))
+                            .padding(.leading, 6)
+                        Spacer(minLength: 0)
+                    }
                 }
-            }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The front app's controls; in a fluid theme the new app's flow in over the old ones instead of cutting.
+struct AppSwap<Content: View>: View {
+    @ObservedObject var d: AppState
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        if d.theme.motion == .fluid {
+            // old and new overlap while they cross
+            ZStack(alignment: .leading) {
+                HStack(spacing: Metrics.spacing) { content() }
+                    .id(d.frontBundleID)
+                    .transition(.liquidSwap)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            content()
+        }
     }
 }
 

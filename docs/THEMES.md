@@ -55,7 +55,7 @@ A theme only changes how the bar looks: colors, borders, fonts, what an icon is 
 
 ## Two kinds of themes
 
-**Glass themes** use GlassBar's own glass drawing and only tune it: tint, strength of the glass and edge light, corner radius, text color, font. Classic, Minimal Liquid Glass, Graphite and Neon are glass themes.
+**Glass themes** use GlassBar's own glass drawing and only tune it: tint, strength of the glass and edge light, corner radius, text color, font. Classic, Minimal Liquid Glass, Graphite, Neon and Liquid are glass themes.
 
 **Skinned themes** have a `skin` key and draw every button themselves, without glass: flat colors, gradients, ASCII brackets, pixel borders. Terminal and 8-Bit Arcade are skinned themes.
 
@@ -102,7 +102,7 @@ Copy this into `~/Library/Application Support/GlassBar/Themes/my-paper/theme.jso
 
 | Field | Values | Default | Notes |
 |---|---|---|---|
-| `id` | text | required | Unique. Lowercase with dashes is best (`paper`, `retro-amber`). Don't reuse a built-in id (`classic`, `minimal`, `graphite`, `neon`, `terminal`, `arcade`, `original`); a theme with a built-in id is skipped. Because the id becomes a folder name, it can't contain `/`, `\\`, `:` or `..`, or start with a dot. |
+| `id` | text | required | Unique. Lowercase with dashes is best (`paper`, `retro-amber`). Don't reuse a built-in id (`classic`, `minimal`, `graphite`, `neon`, `liquid`, `terminal`, `arcade`, `original`); a theme with a built-in id is skipped. Because the id becomes a folder name, it can't contain `/`, `\\`, `:` or `..`, or start with a dot. |
 | `name` | text | `""` | Shown in the Theme menu. |
 | `author` | text | `""` | Your name or GitHub handle. |
 | `version` | number | `1` | Your own version of the theme. |
@@ -120,6 +120,7 @@ Copy this into `~/Library/Application Support/GlassBar/Themes/my-paper/theme.jso
 | `fontDesign` | `standard`, `rounded`, `monospaced`, `serif` | `standard` | System font design. In a skin it's used when `text.font` isn't set. |
 | `fontWeight` | `regular`, `medium`, `semibold`, `bold` | `medium` | A skin's `text.weight` wins over this. |
 | `backdrop` | `off`, `app`, `aurora`, `sunset`, `ocean`, `siri`, `wallpaper` or `""` | `""` | Switches the Background menu when the theme is chosen. Empty leaves the user's choice alone. A skin with `bar` covers the background anyway. |
+| `motion` | `standard`, `fluid` | `standard` | `fluid` makes a button grow into its slider, the Control Strip unfold and one app's buttons flow into the next. Made for glass themes. |
 | `roles` | object | `{}` | See [Roles](#roles). |
 | `skin` | object | none | See [Skin](#skin). |
 | `widget` | object | none | How widgets and the Dock look in this theme. See [Widgets](#widgets). |
@@ -294,7 +295,7 @@ A good way to start is copying one of them into your themes folder, changing the
 
 - **Contrast.** The Touch Bar is small and often seen at an angle. Keep text clearly lighter or darker than its button, and check `active` and `pressed` too, not just the normal state.
 - **Font glyphs.** Many fun fonts only cover A to Z. Check that yours has the letters your users will see, including accented and Turkish letters (ç ğ ı İ ö ş ü). App names, track titles and suggestions can contain anything.
-- **No endless animations.** The Touch Bar is drawn by a system process, TouchBarServer. Anything that keeps moving makes it redraw at 60 fps and costs real CPU and battery. Themes can't add animations on their own right now, and that's on purpose. Patterns and overlays are static.
+- **No endless animations.** The Touch Bar is drawn by a system process, TouchBarServer. Anything that keeps moving makes it redraw at 60 fps and costs real CPU and battery. Themes can't add animations on their own right now, and that's on purpose. `motion` only changes how the bar moves from one state to the next, then it's still again. Patterns and overlays are static.
 - **Text on the Dock's shelf.** The battery and clock at the end of the Dock sit on the shelf when the theme draws one, and straight on the bar when it doesn't. They take the right text color for each case, so check both the Dock and a normal bar.
 - **Text straight on the bar.** The app name, track titles and times aren't on a button. They use the button `fill` color, or the button `text` color when buttons have no fill or their fill is too close to the bar's.
 - **ASCII brackets in narrow places.** Brackets take width. Short labels and icon text work best (`<` instead of `back`), long icon text makes buttons wide.
