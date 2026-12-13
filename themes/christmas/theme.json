@@ -1,0 +1,34 @@
+{
+  "id": "christmas",
+  "name": "Christmas",
+  "author": "Moryel",
+  "version": 1,
+  "textColor": "#FFF3DF",
+  "sliderColor": "#D8382E",
+  "roles": {
+    "active": { "fill": "#C62F27", "fill2": "#A3211D", "text": "#FFF6EA" },
+    "primary": { "fill": "#2F7A4D", "fill2": "#22603B", "text": "#FFF6EA" },
+    "accent": { "fill": "#F2C25A", "fill2": "#DDA23A", "text": "#3A1D0C" },
+    "operator": { "fill": "#C62F27", "fill2": "#A3211D", "text": "#FFF6EA" },
+    "danger": { "fill": "#D8382E", "text": "#FFFFFF" },
+    "warning": { "fill": "#E9B44C", "text": "#3A1D0C" },
+    "success": { "fill": "#2F7A4D", "text": "#FFF6EA" }
+  },
+  "skin": {
+    "bar": { "fill": "#1B3A44", "image": "night.png", "imageMode": "fill" },
+    "button": {
+      "fill": "#8F4E27",
+      "fill2": "#733A1A",
+      "text": "#FFF3DF",
+      "border": "sketch",
+      "borderWidth": 1.5,
+      "borderColor": "#FFF3DF",
+      "radius": 9
+    },
+    "pressed": { "fill": "#B06A38", "fill2": "#8F4E27" },
+    "text": { "font": "rounded", "weight": "bold" },
+    "icons": { "siri": "image:bauble.png" },
+    "press": "wobble",
+    "sounds": { "tap": "bell.wav" }
+  }
+}

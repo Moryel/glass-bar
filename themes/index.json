@@ -70,6 +70,23 @@
       "category": "Glass",
       "added": "2026-11-03",
       "updated": "2026-11-03"
+    },
+    {
+      "id": "christmas",
+      "name": "Christmas",
+      "author": "Moryel",
+      "version": 1,
+      "description": "Gingerbread buttons under a string of lights.",
+      "files": [
+        "theme.json",
+        "preview.png",
+        "night.png",
+        "bauble.png",
+        "bell.wav"
+      ],
+      "category": "Seasonal",
+      "added": "2026-12-13",
+      "updated": "2026-12-13"
     }
   ]
 }

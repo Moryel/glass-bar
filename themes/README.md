@@ -8,6 +8,7 @@ Themes made by GlassBar users. Every theme here shows up in the Store page of Gl
 | **Amber CRT** by Moryel | ![Amber CRT](amber/preview.png) |
 | **Blueprint** by Moryel | ![Blueprint](blueprint/preview.png) |
 | **Sunset Glass** by Moryel | ![Sunset Glass](sunset-glass/preview.png) |
+| **Christmas** by Moryel | ![Christmas](christmas/preview.png) |
 
 How to write a theme: [docs/THEMES.md](../docs/THEMES.md).
 
@@ -30,7 +31,7 @@ themes/
 - Keep it small. A few hundred KB is plenty.
 - Check `~/Library/Logs/GlassBar.log` after loading it. It should have no lines about your theme.
 - `preview.png` is required, it's the picture people see in the store. `screencapture -b preview.png` saves the Touch Bar. Take it with Finder in front so all previews look alike, and check that nothing private (a file name, a song, a web page) is on the bar.
-- Add your theme to `index.json` in this folder: `id`, `name`, `author`, `version`, a one-line `description`, a `category` (Retro, Minimal, Glass or a new one), `added` and `updated` dates (`2026-11-03`) and the list of `files`.
+- Add your theme to `index.json` in this folder: `id`, `name`, `author`, `version`, a one-line `description`, a `category` (Retro, Minimal, Glass, Seasonal or a new one), `added` and `updated` dates (`2026-11-03`) and the list of `files`.
 - When you update a theme, raise `version` in both `theme.json` and `index.json` so people see Update in the store.
 
 After a merge, a GitHub workflow zips each new theme version into the [themes release](https://github.com/Moryel/glass-bar/releases/tag/themes). The store installs from those zips, and their download counts are the install numbers you see in GlassBar Hub.
