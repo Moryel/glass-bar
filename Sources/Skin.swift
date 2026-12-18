@@ -314,13 +314,16 @@ extension Font {
 struct Icon: View {
     let name: String
     @Environment(\.theme) private var theme
+    @Environment(\.isFluid) private var isFluid
     init(_ name: String) { self.name = name }
 
     var body: some View {
         switch theme.icon(name) {
         case .text(let s): Text(s).lineLimit(1).fixedSize()
         case .image(let i): Image(nsImage: i).resizable().interpolation(.none).aspectRatio(contentMode: .fit).frame(height: 16)
-        case nil: Image(systemName: name)
+        case nil:
+            Image(systemName: name)
+                .fluid(isFluid) { $0.contentTransition(.symbolEffect(.replace)).animation(.smooth(duration: 0.35), value: name) }
         }
     }
 }

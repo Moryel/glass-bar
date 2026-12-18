@@ -6,9 +6,14 @@ final class AppState: ObservableObject {
     /// Temporary panels; while `.app`, the bar follows the configured bar mode.
     enum Panel { case app, expanded, brightness, volume, nowPlaying, emoji, tabs, menuBar }
 
-    @Published var panel = Panel.app
+    @Published var panel = Panel.app { didSet { if panel != oldValue && panel != .app { panelOrigin = PressOrigin.recent } } }
     @Published var fn = false
-    @Published var isSiriActive = false
+    @Published var isSiriActive = false { didSet { if isSiriActive && !oldValue { siriOrigin = PressOrigin.recent } } }
+    /// where a fluid panel or Siri grows from: the button that opened it, in bar coordinates
+    var panelOrigin: CGRect?
+    var siriOrigin: CGRect?
+    /// 0 → 1 while the bar's buttons come in after launch or wake (fluid themes)
+    @Published var entrance: CGFloat = 1
     @Published var brightness: Float = 0.5
     @Published var volume: Float = 0.5
     @Published var isMuted = false
@@ -67,6 +72,9 @@ final class AppState: ObservableObject {
 
     // MARK: settings
     @Published var theme = ThemeStore.shared.theme(id: Defaults.string("theme")) ?? .classic { didSet { if !isPreview { Defaults.set("theme", theme.id); Theme.current = theme } } }
+    /// Theme > Theme Animations; Reduce Motion in System Settings turns them off too
+    @Published var themeAnimations = Defaults.bool("themeAnimations", true) { didSet { if !isPreview { Defaults.set("themeAnimations", themeAnimations) } } }
+    var isFluid: Bool { theme.motion == .fluid && themeAnimations && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     /// Behind the glass; starts off if the old "Ambient light" setting was off
     @Published var colorTemperature = ColorTemperature(rawValue: Defaults.string("colorTemperature")) ?? .off {
         didSet { Defaults.set("colorTemperature", colorTemperature.rawValue) }

@@ -30,6 +30,10 @@ struct GeneralSettingsView: View {
                     ForEach(ThemeStore.shared.all, id: \.id) { Text($0.displayName).tag($0.id) }
                 }
                 Toggle(L("Play Theme Sounds"), isOn: $themeSounds)
+                Toggle(L("Theme Animations"), isOn: $d.themeAnimations)
+                if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                    Text(L("Reduce Motion is on in System Settings, so themes stay still.")).font(.caption).foregroundStyle(.secondary)
+                }
                 Picker(L("Background"), selection: Binding(get: { d.backdrop }, set: { a in
                     if a == .customImage { d.chooseBackdropImage() } else { d.backdrop = a }
                 })) {

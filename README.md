@@ -27,7 +27,7 @@ GlassBar checks for updates itself and tells you when a new version is out. If y
 
 ## Themes
 
-Eight themes are built in. Classic, Minimal Liquid Glass, Graphite, Neon and Liquid keep the glass look; in Liquid, buttons grow into their sliders and panels instead of fading. Terminal and 8-Bit Arcade draw the bar their own way, with their own font, borders, icons and an optional tap sound. Original hands the bar back to macOS: you get Apple's own Touch Bar, with your first widget sitting in the Control Strip. Tap it and the rest slide in over the app area, left, centered or right, while Apple's controls stay where they are.
+Nine themes are built in. Classic, Minimal Liquid Glass, Graphite, Neon, Liquid and Lumen keep the glass look. Liquid and Lumen also move: buttons grow into their sliders and panels instead of fading, the Dock's highlight glides to the app in front, and Lumen lights the bar in the front app's color. Theme > Theme Animations turns the motion off. Terminal and 8-Bit Arcade draw the bar their own way, with their own font, borders, icons and an optional tap sound. Original hands the bar back to macOS: you get Apple's own Touch Bar, with your first widget sitting in the Control Strip. Tap it and the rest slide in over the app area, left, centered or right, while Apple's controls stay where they are.
 
 ![Terminal theme](images/terminal.png)
 ![8-Bit Arcade theme](images/arcade.png)

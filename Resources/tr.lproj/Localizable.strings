@@ -189,6 +189,8 @@
 "Bold" = "Kalın";
 "Keep current" = "Mevcut kalsın";
 "Play Theme Sounds" = "Tema seslerini çal";
+"Theme Animations" = "Tema animasyonları";
+"Reduce Motion is on in System Settings, so themes stay still." = "Sistem Ayarları’nda “Hareketi azalt” açık, temalar hareket etmez.";
 "Open Themes Folder" = "Temalar Klasörünü Aç";
 "Reload Themes" = "Temaları Yeniden Yükle";
 "Terminal" = "Terminal";
@@ -239,6 +241,7 @@
 "FEATURED THEME" = "ÖNE ÇIKAN TEMA";
 "%d installs" = "%d kurulum";
 "Built in" = "Yerleşik";
+"Animated" = "Animasyonlu";
 "Retro" = "Retro";
 "Minimal" = "Sade";
 "Reload Themes and Layouts" = "Temaları ve Düzenleri Yeniden Yükle";

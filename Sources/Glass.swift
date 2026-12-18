@@ -31,9 +31,14 @@ enum Springs {
     /// while following the finger
     static let follow = Animation.interactiveSpring(response: 0.22, dampingFraction: 0.7)
     /// panel changes; fluid themes take a little longer and settle softly. -testSlowMotion <factor> slows them for checking frames
-    static func panels(_ t: Theme) -> Animation {
-        t.motion == .fluid ? .spring(response: 0.58 * slow, dampingFraction: 0.8) : .spring(response: 0.45 * slow, dampingFraction: 0.8)
+    static func panels(fluid: Bool) -> Animation {
+        fluid ? .spring(response: 0.58 * slow, dampingFraction: 0.8) : .spring(response: 0.45 * slow, dampingFraction: 0.8)
     }
+    static let entrance = Animation.spring(response: 1.1 * slow, dampingFraction: 0.9)
+    /// the Dock's front highlight, launching and quitting apps
+    static let dock = Animation.spring(response: 0.5 * slow, dampingFraction: 0.72)
+    /// fluid themes: what a panel covers gets out of the way first
+    static let stepAside = Animation.easeOut(duration: 0.16 * slow)
     private static let slow = max(1, UserDefaults.standard.double(forKey: "testSlowMotion"))
 }
 
@@ -51,6 +56,31 @@ final class PressState: ObservableObject {
     /// press-and-slide in progress
     var isSliding = false
     var pressedAt = Date.distantPast
+    /// taps that ran their action; a fluid theme bounces the symbol on each
+    @Published var taps = 0
+}
+
+/// The last button let go of, in bar coordinates; fluid panels grow out of it.
+enum PressOrigin {
+    static var frame: CGRect?
+    static var at = Date.distantPast
+    static var recent: CGRect? { Date().timeIntervalSince(at) < 0.6 ? frame : nil }
+}
+
+private struct FluidKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// a theme with fluid motion is on and Theme Animations aren't turned off
+    var isFluid: Bool {
+        get { self[FluidKey.self] }
+        set { self[FluidKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// a change only fluid themes get; the others keep the view exactly as it was
+    @ViewBuilder func fluid<V: View>(_ isOn: Bool, _ change: (Self) -> V) -> some View {
+        if isOn { change(self) } else { self }
+    }
 }
 
 /// The ambient light behind the glass lights up where touched, too.
@@ -163,6 +193,7 @@ struct LiquidPress: ViewModifier {
     @StateObject private var b = PressState()
     @Environment(\.theme) private var theme
     @Environment(\.studioInspecting) private var isInspecting
+    @Environment(\.isFluid) private var isFluid
 
     private var studioTarget: StudioTarget {
         if let k = role?.key { return .role(k) }
@@ -176,6 +207,7 @@ struct LiquidPress: ViewModifier {
         let k = CGFloat(theme.bounce) * (effect == .liquid ? 1 : 0)
         let pop: CGFloat = effect == .pop && b.isPressed ? (kind == .capsule ? 0.12 : 0.08) : 0
         bracketed(content)
+            .symbolEffect(.bounce.down, options: .speed(1.5), value: isFluid ? b.taps : 0)
             .font(theme.font(13))
             .textCase(theme.letterCase)
             .tracking(theme.tracking)
@@ -261,7 +293,12 @@ struct LiquidPress: ViewModifier {
                     withAnimation(.easeOut(duration: 0.55)) { b.glow = 0 }
                     withAnimation(.easeOut(duration: 0.7)) { TouchLight.shared.intensity = 0 }
                     InputLog.note("tap ends \(isInside ? "inside, runs" : "outside") at \(Int(e.location.x)),\(Int(e.location.y)) on a \(Int(b.size.width))×\(Int(b.size.height)) button, moved \(Int(e.translation.width))")
-                    if isInside { action() }
+                    if isInside {
+                        b.taps += 1
+                        PressOrigin.frame = b.frameInBar
+                        PressOrigin.at = Date()
+                        action()
+                    }
                 })
     }
 }
@@ -309,6 +346,7 @@ struct BarText: View {
     var size: CGFloat = 13
     var weight: NSFont.Weight = .medium
     @Environment(\.theme) private var theme
+    @Environment(\.isFluid) private var isFluid
     init(_ text: String, size: CGFloat = 13, weight: NSFont.Weight = .medium) {
         self.text = L(text); self.size = size; self.weight = weight
     }
@@ -323,7 +361,10 @@ struct BarText: View {
         let w = (measured as NSString).size(withAttributes: [.font: theme.nsFont(size, weight), .kern: theme.tracking]).width
         let f = theme.font(size, Font.Weight(weight))
         // measured with zeros so the width doesn't jump as a value changes
-        Text(s).font(f).tracking(theme.tracking).lineLimit(1).frame(width: ceil(w) + 6)
+        Text(s).font(f).tracking(theme.tracking).lineLimit(1)
+            // fluid themes roll changing digits (the clock, the battery)
+            .fluid(tabular && isFluid) { $0.contentTransition(.numericText()).animation(.smooth(duration: 0.45), value: s) }
+            .frame(width: ceil(w) + 6)
     }
 }
 
@@ -602,6 +643,8 @@ struct MorphProgress: ViewModifier, Animatable {
 struct Flow: Equatable {
     var t: CGFloat
     let isArriving: Bool
+    /// the space the wave crosses: one app's controls, or the whole bar
+    var space = "flow"
     /// the wave needs half the time to cross the bar, each button the other half to change
     func progress(at x: CGFloat) -> CGFloat { min(1, max(0, (t - min(1, max(0, x)) * 0.5) / 0.5)) }
 }
@@ -621,13 +664,14 @@ struct FlowingButton: ViewModifier {
     func body(content: Content) -> some View {
         if let f = flow {
             content.visualEffect { v, g in
-                let frame = g.frame(in: .named("flow")), width = g.bounds(of: .named("flow"))?.width ?? 1
+                let frame = g.frame(in: .named(f.space)), width = g.bounds(of: .named(f.space))?.width ?? 1
                 let p = f.progress(at: frame.midX / max(1, width))
                 let rest = f.isArriving ? 1 - p : p   // 0 at rest, 1 gone
                 let eased = rest * rest * (3 - 2 * rest)
                 return v
                     .scaleEffect(x: 1 - 0.45 * eased, y: 1 - 0.22 * eased, anchor: f.isArriving ? .leading : .trailing)
                     .blur(radius: 5 * eased)
+                    .opacity(1 - eased)
             }
         } else {
             content
@@ -638,6 +682,8 @@ struct FlowingButton: ViewModifier {
 struct LiquidSwap: ViewModifier, Animatable {
     var p: CGFloat
     let isInsertion: Bool
+    /// the bar's own wave (launch, wake) goes on through controls that are at rest
+    @Environment(\.flow) private var outer
     var animatableData: CGFloat {
         get { p }
         set { p = newValue }
@@ -647,7 +693,7 @@ struct LiquidSwap: ViewModifier, Animatable {
         let t = isInsertion ? p : 1 - p
         // the new controls are there before the old ones are gone, so the bar never goes dark in between
         content
-            .environment(\.flow, Flow(t: t, isArriving: isInsertion))
+            .environment(\.flow, isInsertion && t >= 1 ? outer ?? Flow(t: 1, isArriving: true) : Flow(t: t, isArriving: isInsertion))
             .coordinateSpace(name: "flow")
             .mask(LinearGradient(stops: isInsertion
                     ? [.init(color: .black, location: 2 * t - 0.65), .init(color: .clear, location: 2 * t - 0.2)]
@@ -657,6 +703,8 @@ struct LiquidSwap: ViewModifier, Animatable {
 }
 
 extension AnyTransition {
+    /// fluid themes: what a panel replaces gets out of the way quickly, so nothing shows through the new one
+    static var fluidOut: AnyTransition { .asymmetric(insertion: .focusIn, removal: .opacity.animation(Springs.stepAside)) }
     static var morph: AnyTransition { .modifier(active: MorphProgress(p: 0), identity: MorphProgress(p: 1)) }
     static var liquidSwap: AnyTransition {
         .asymmetric(insertion: .modifier(active: LiquidSwap(p: 0, isInsertion: true), identity: LiquidSwap(p: 1, isInsertion: true)),
@@ -673,8 +721,6 @@ struct Unfold: ViewModifier {
         content
             .scaleEffect(x: 0.72 + 0.28 * p, anchor: .trailing)
             .blur(radius: max(0, 1 - p) * 2)
-            // hides the old buttons under the strip until they have faded
-            .background(Color.black.opacity(Double(min(1, max(0, (1 - p) * 4)))))
             .mask {
                 GeometryReader { g in
                     let start = min(from?.width ?? g.size.width * 0.3, g.size.width)
@@ -686,4 +732,47 @@ struct Unfold: ViewModifier {
             // melts into the small strip at the very start and end
             .opacity(Double(min(1, max(0, p * 4))))
     }
+}
+
+/// Fluid: a panel grows out of the button at `from` (bar coordinates) and shrinks back into it. Reads the progress of a `.morph`.
+struct GrowOut<Content: View>: View {
+    let from: CGRect?
+    /// for something smaller than the bar (the Siri pill): it travels out of the button instead of opening around it
+    var travels = false
+    @ViewBuilder var content: () -> Content
+    @Environment(\.morphProgress) private var p
+
+    var body: some View {
+        content()
+            .visualEffect { [travels] v, g in
+                let me = g.frame(in: .named("bar")), w = max(1, me.width)
+                let mid = from.map { $0.midX - me.minX } ?? w / 2, start = min(1, (from?.width ?? 40) / w)
+                return v
+                    .offset(x: travels ? (mid - w / 2) * (1 - p) : 0)
+                    .scaleEffect(x: travels ? start + (1 - start) * p : 0.82 + 0.18 * p, y: 0.9 + 0.1 * p,
+                                 anchor: travels ? .center : UnitPoint(x: mid / w, y: 0.5))
+            }
+            .blur(radius: max(0, 1 - p) * 3)
+            .opacity(Double(min(1, max(0, p * 3))))
+            .mask {
+                GeometryReader { g in
+                    let me = g.frame(in: .named("bar")), w = g.size.width
+                    let src = from.map { $0.offsetBy(dx: -me.minX, dy: 0) } ?? CGRect(x: w / 2 - 20, y: 0, width: 40, height: g.size.height)
+                    // travelling, it starts outside its own frame, so the mask reaches far past it
+                    let left = travels ? -2000 : src.minX * (1 - p), right = travels ? w + 2000 : src.maxX + (w - src.maxX) * p
+                    Capsule().frame(width: max(0, right - left), height: g.size.height).position(x: (left + right) / 2, y: g.size.height / 2)
+                }
+            }
+    }
+}
+
+/// After launch and wake: the bar's buttons come in from left to right, then everything is still.
+struct EntranceFlow: ViewModifier, Animatable {
+    var t: CGFloat
+    let isOn: Bool
+    var animatableData: CGFloat {
+        get { t }
+        set { t = newValue }
+    }
+    func body(content: Content) -> some View { content.environment(\.flow, isOn ? Flow(t: t, isArriving: true, space: "bar") : nil) }
 }

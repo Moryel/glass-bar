@@ -796,7 +796,8 @@ private struct ThemeCard: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(t.displayName).font(.headline).lineLimit(1)
-                    Text(t.isBuiltIn ? L("Built in") : t.author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text([t.isBuiltIn ? L("Built in") : t.author, t.motion == .fluid ? L("Animated") : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 if d.theme.id == t.id {

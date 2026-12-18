@@ -55,7 +55,7 @@ A theme only changes how the bar looks: colors, borders, fonts, what an icon is 
 
 ## Two kinds of themes
 
-**Glass themes** use GlassBar's own glass drawing and only tune it: tint, strength of the glass and edge light, corner radius, text color, font. Classic, Minimal Liquid Glass, Graphite, Neon and Liquid are glass themes.
+**Glass themes** use GlassBar's own glass drawing and only tune it: tint, strength of the glass and edge light, corner radius, text color, font. Classic, Minimal Liquid Glass, Graphite, Neon, Liquid and Lumen are glass themes.
 
 **Skinned themes** have a `skin` key and draw every button themselves, without glass: flat colors, gradients, ASCII brackets, pixel borders. Terminal and 8-Bit Arcade are skinned themes.
 
@@ -102,7 +102,7 @@ Copy this into `~/Library/Application Support/GlassBar/Themes/my-paper/theme.jso
 
 | Field | Values | Default | Notes |
 |---|---|---|---|
-| `id` | text | required | Unique. Lowercase with dashes is best (`paper`, `retro-amber`). Don't reuse a built-in id (`classic`, `minimal`, `graphite`, `neon`, `liquid`, `terminal`, `arcade`, `original`); a theme with a built-in id is skipped. Because the id becomes a folder name, it can't contain `/`, `\\`, `:` or `..`, or start with a dot. |
+| `id` | text | required | Unique. Lowercase with dashes is best (`paper`, `retro-amber`). Don't reuse a built-in id (`classic`, `minimal`, `graphite`, `neon`, `liquid`, `lumen`, `terminal`, `arcade`, `original`); a theme with a built-in id is skipped. Because the id becomes a folder name, it can't contain `/`, `\\`, `:` or `..`, or start with a dot. |
 | `name` | text | `""` | Shown in the Theme menu. |
 | `author` | text | `""` | Your name or GitHub handle. |
 | `version` | number | `1` | Your own version of the theme. |
@@ -120,7 +120,7 @@ Copy this into `~/Library/Application Support/GlassBar/Themes/my-paper/theme.jso
 | `fontDesign` | `standard`, `rounded`, `monospaced`, `serif` | `standard` | System font design. In a skin it's used when `text.font` isn't set. |
 | `fontWeight` | `regular`, `medium`, `semibold`, `bold` | `medium` | A skin's `text.weight` wins over this. |
 | `backdrop` | `off`, `app`, `aurora`, `sunset`, `ocean`, `siri`, `wallpaper` or `""` | `""` | Switches the Background menu when the theme is chosen. Empty leaves the user's choice alone. A skin with `bar` covers the background anyway. |
-| `motion` | `standard`, `fluid` | `standard` | `fluid` makes a button grow into its slider, the Control Strip unfold and one app's buttons flow into the next. Made for glass themes. |
+| `motion` | `standard`, `fluid` | `standard` | `fluid` makes a button grow into its slider and panels open out of the button that opened them, the Control Strip unfold, one app's buttons flow into the next and the Dock's highlight glide between apps. Made for glass themes. Theme > Theme Animations turns it off, and so does Reduce Motion in System Settings. |
 | `roles` | object | `{}` | See [Roles](#roles). |
 | `skin` | object | none | See [Skin](#skin). |
 | `widget` | object | none | How widgets and the Dock look in this theme. See [Widgets](#widgets). |

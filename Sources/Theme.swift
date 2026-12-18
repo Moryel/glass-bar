@@ -60,7 +60,9 @@ struct Theme: Codable, Equatable, Identifiable {
                             textColor: "#E8FDFF", accent: "#FF3EA5", sliderColor: "#4DE8FF", fontDesign: .rounded)
     static let liquid = Theme(id: "liquid", name: "Liquid", style: .minimal, glass: 1.15, edge: 1.3, glow: 1.3, bounce: 1.4,
                               accent: "#0A84FF", fontDesign: .rounded, motion: .fluid)
-    static let builtIns = [classic, minimal, graphite, neon, liquid]
+    static let lumen = Theme(id: "lumen", name: "Lumen", style: .minimal, glassColor: "#E4ECFF", glass: 1.35, edge: 1.6, glow: 1.6,
+                             shadow: 1.2, bounce: 1.3, accent: "#0A84FF", fontWeight: .semibold, backdrop: "app", motion: .fluid)
+    static let builtIns = [classic, minimal, graphite, neon, liquid, lumen]
 
     /// The theme on the bar, for views that are drawn outside the environment (fonts in `Font.bar`).
     static var current = Theme.classic

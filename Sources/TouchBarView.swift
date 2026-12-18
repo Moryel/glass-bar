@@ -24,13 +24,16 @@ struct TouchBarView: View {
                 }
                 MainArea(d: d).frame(maxWidth: .infinity)
             }
+            .modifier(EntranceFlow(t: d.entrance, isOn: d.isFluid))
             .padding(.horizontal, 3)
             .opacity(sliderPanel == nil && d.popover == nil ? 1 : 0)
+            // fluid: the buttons step aside quickly while the slider grows out of its button
+            .animation(d.isFluid ? Springs.stepAside : nil, value: d.isFluid ? sliderPanel == nil && d.popover == nil : true)
             // while pressing and sliding the button stays in the hierarchy so the finger's movement isn't cut off
             .allowsHitTesting((sliderPanel == nil && d.popover == nil) || d.liveSlider != nil || d.isDraggingPopover)
             if let k = sliderPanel {
                 ZStack { PopUpSlider(d: d, k: k, isClosable: d.liveSlider == nil) }
-                    .transition(d.theme.motion == .fluid ? .morph : .opacity)
+                    .transition(d.isFluid ? .morph : .opacity)
                     .zIndex(1) // a view on its way out would drop below the bar
             }
             if let a = d.popover, sliderPanel == nil {
@@ -54,7 +57,14 @@ struct TouchBarView: View {
         .environment(\.theme, d.theme)
         .font(d.theme.font(14))
         .textCase(d.theme.letterCase)
-        .animation(Springs.panels(d.theme), value: d.animationKey)
+        .environment(\.isFluid, d.isFluid)
+        .animation(Springs.panels(fluid: d.isFluid), value: d.animationKey)
+        .onAppear {
+            // after launch and wake the buttons come in as one wave
+            guard d.isFluid, !d.isPreview else { return }
+            d.entrance = 0
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation(Springs.entrance) { d.entrance = 1 } }
+        }
     }
 }
 
@@ -68,25 +78,35 @@ struct MainArea: View {
 
     @ViewBuilder private var currentPanel: some View {
         switch d.panel {
-        case .expanded: HStack(spacing: 0) { ExpandedControlStrip(d: d, isClosable: true) }.transition(d.theme.motion == .fluid ? .morph : .focusIn).zIndex(1)
-        case .nowPlaying: NowPlayingBar(d: d).transition(.focusIn)
-        case .tabs: TabsBar(d: d).transition(.focusIn)
-        case .emoji: EmojiBar(d: d).transition(.focusIn)
-        case .menuBar: MenuBarRow(d: d, isClosable: true).transition(.focusIn)
+        case .expanded: HStack(spacing: 0) { ExpandedControlStrip(d: d, isClosable: true) }.transition(d.isFluid ? .morph : .focusIn).zIndex(1)
+        case .nowPlaying: grown { NowPlayingBar(d: d) }
+        case .tabs: grown { TabsBar(d: d) }
+        case .emoji: grown { EmojiBar(d: d) }
+        case .menuBar: grown { MenuBarRow(d: d, isClosable: true) }
         case .app, .brightness, .volume:
             if d.screenshotTool != nil && !d.fn {
-                WithControlStrip(d: d) { ScreenshotBar(d: d) }.transition(.focusIn)
+                WithControlStrip(d: d) { ScreenshotBar(d: d) }.transition(d.isFluid ? .fluidOut : .focusIn)
             } else {
             switch d.activeBarMode {
-            case .fKeys: FunctionKeysRow(d: d).transition(.focusIn)
-            case .expanded: ExpandedControlStrip(d: d, isClosable: false).transition(.focusIn)
-            case .spaces: WithControlStrip(d: d) { SpacesRow(d: d) }.transition(.focusIn)
-            case .quickActions: WithControlStrip(d: d) { QuickActionsRow(d: d) }.transition(.focusIn)
-            case .app: WithControlStrip(d: d) { AppArea(d: d) }.transition(.focusIn)
-            case .dock: DockBar(d: d).transition(.focusIn)
-            case .menuBar: WithControlStrip(d: d) { MenuBarRow(d: d) }.transition(.focusIn)
+            case .fKeys: FunctionKeysRow(d: d).transition(d.isFluid ? .liquidSwap : .focusIn)
+            case .expanded: ExpandedControlStrip(d: d, isClosable: false).transition(d.isFluid ? .fluidOut : .focusIn)
+            case .spaces: WithControlStrip(d: d) { SpacesRow(d: d) }.transition(d.isFluid ? .fluidOut : .focusIn)
+            case .quickActions: WithControlStrip(d: d) { QuickActionsRow(d: d) }.transition(d.isFluid ? .fluidOut : .focusIn)
+            case .app: WithControlStrip(d: d) { AppArea(d: d) }.transition(d.isFluid ? .fluidOut : .focusIn)
+            case .dock: DockBar(d: d).transition(d.isFluid ? .fluidOut : .focusIn)
+            case .menuBar: WithControlStrip(d: d) { MenuBarRow(d: d) }.transition(d.isFluid ? .fluidOut : .focusIn)
             }
             }
+        }
+    }
+
+    /// fluid themes: grows out of the button that opened it and back into it
+    @ViewBuilder private func grown<V: View>(@ViewBuilder _ v: () -> V) -> some View {
+        if d.isFluid {
+            let panel = v()
+            HStack(spacing: 0) { GrowOut(from: d.panelOrigin) { panel } }.transition(.morph).zIndex(1)
+        } else {
+            v().transition(.focusIn)
         }
     }
 }
@@ -107,9 +127,15 @@ struct WithControlStrip<Content: View>: View {
                     .opacity(isCovered ? 0.55 : 1)
                     .allowsHitTesting(!isCovered)
                 if d.isSiriActive {
-                    Button(action: d.stopSiri) { SiriPill() }
-                        .buttonStyle(.plain)
-                        .transition(.dropIn)
+                    if d.isFluid {
+                        // flows out of the Siri button
+                        ZStack { GrowOut(from: d.siriOrigin, travels: true) { Button(action: d.stopSiri) { SiriPill() }.buttonStyle(.plain) } }
+                            .transition(.morph).zIndex(1)
+                    } else {
+                        Button(action: d.stopSiri) { SiriPill() }
+                            .buttonStyle(.plain)
+                            .transition(.dropIn)
+                    }
                 }
             }
             if showsStrip { WidgetStrip(d: d) }
@@ -321,7 +347,7 @@ struct ExpandedControlStrip: View {
     @Environment(\.morphProgress) private var p
 
     var body: some View {
-        if d.theme.motion == .fluid {
+        if d.isFluid {
             strip.modifier(Unfold(p: p, from: d.collapsedStripFrame))
         } else {
             strip
@@ -376,7 +402,7 @@ struct PopUpSlider: View {
         let buttonFrame = d.buttonFrames[k] ?? CGRect(x: d.width - (isBrightness ? 220 : 160), y: 2, width: Metrics.iconWidth, height: Metrics.buttonHeight)
         let trailingX = buttonFrame.midX - 28, boxWidth = PopUpSlider.width
         let boxX = max(boxWidth / 2 + 3, trailingX - boxWidth / 2)
-        let e = d.theme.motion == .fluid ? morph : 1
+        let e = d.isFluid ? morph : 1
         // while growing: the left edge runs ahead and the right edge lets go of the button early, making room for the xmark.
         // The button's icon rides along on the right edge and ends up as the slider's end icon.
         let early = 1 - pow(1 - min(1, max(0, e)), 2)
@@ -384,12 +410,7 @@ struct PopUpSlider: View {
         let right = buttonFrame.maxX + (boxX + boxWidth / 2 - buttonFrame.maxX) * early
         let w = max(Metrics.buttonHeight, right - left), x = (left + right) / 2
         let contents = Double(min(1, max(0, (w - 130) / 120))), closing = min(1, max(0, (e - 0.5) / 0.4))
-        // hides the old buttons under the glass until they have faded
-        let cover = Double(min(1, max(0, (1 - e) * 4)))
         ZStack(alignment: .topLeading) {
-            Capsule().fill(.black).opacity(cover)
-                .frame(width: buttonFrame.width, height: Metrics.buttonHeight)
-                .position(x: buttonFrame.midX, y: Metrics.barHeight / 2)
             HStack(spacing: 12) {
                 // the end icons also step down/up by one, like the original
                 Icon(isBrightness ? "sun.min.fill" : "speaker.fill").font(.bar(12))
@@ -414,7 +435,6 @@ struct PopUpSlider: View {
             .frame(width: w, height: Metrics.buttonHeight, alignment: .trailing)
             .clipShape(Rectangle().inset(by: e < 1 ? 0 : -20)) // at full size the pressed knob may stick out
             .background(GlassBackground())
-            .background(Capsule().fill(.black).opacity(cover))
             // a little jelly squash halfway through
             .scaleEffect(y: 1 - 0.1 * sin(.pi * e))
             .allowsHitTesting(isClosable)
@@ -866,12 +886,13 @@ struct AppSwap<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        if d.theme.motion == .fluid {
+        if d.isFluid {
             // old and new overlap while they cross
             ZStack(alignment: .leading) {
                 HStack(spacing: Metrics.spacing) { content() }
                     .id(d.frontBundleID)
-                    .transition(.liquidSwap)
+                    // not while the bar's own wave plays (the front app is often found right after launch)
+                    .transition(d.entrance < 1 ? .identity : .liquidSwap)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {

@@ -16,6 +16,7 @@ struct DockRow: View {
     @ObservedObject private var s = DockSettings.shared
     @StateObject private var drag = DockDrag()
     @Environment(\.theme) private var theme
+    @Namespace private var glide
 
     var body: some View {
         let items = dock.items(s.content, order: s.order).filter { s.showsFinder || $0.id != "com.apple.finder" }
@@ -45,7 +46,10 @@ struct DockRow: View {
     private func strip(_ items: [DockApp], _ recents: [DockApp], _ others: [DockApp], _ style: DockIconStyle) -> some View {
         ScrollingStrip(isLocked: { [drag] in drag.id != nil }, fadesEdges: true, returnDelay: { DockSettings.shared.returnDelay }) {
             Color.clear.frame(width: 2)
-            ForEach(items) { a in item(a, style, items: items) }
+            ForEach(items) { a in
+                item(a, style, items: items)
+                    .transition(d.isFluid ? .scale(scale: 0.3).combined(with: .opacity) : .opacity)
+            }
             if !recents.isEmpty {
                 separator(style)
                 ForEach(recents) { a in item(a, style, items: nil) }
@@ -59,6 +63,7 @@ struct DockRow: View {
             }
             Color.clear.frame(width: 2)
         }
+        .animation(d.isFluid ? Springs.dock : nil, value: d.isFluid ? items.map(\.id) : [])
         .onPreferenceChange(DockFramesKey.self) { drag.frames = $0 }
         .overlay {
             if items.isEmpty && recents.isEmpty {
@@ -108,7 +113,8 @@ struct DockRow: View {
         let badge = s.showsBadges ? dock.badges[a.id] : nil
         DockItemView(app: a, style: style, size: iconSize, isFront: isFront, isRunning: isRunning,
                      isHidden: dock.hidden.contains(a.id), showsDot: s.showsDots && s.content != .running,
-                     badge: badge, spacing: itemSpacing, isLaunching: dock.launching.contains(a.id)) {
+                     badge: badge, spacing: itemSpacing, isLaunching: dock.launching.contains(a.id),
+                     glide: d.isFluid && !theme.isSkin ? glide : nil) {
             release(a, isFront: isFront)
         }
         // the app that comes to the front scrolls into view
@@ -198,6 +204,8 @@ struct DockItemView: View {
     let badge: String?
     let spacing: CGFloat
     var isLaunching = false
+    /// fluid themes: the front app's highlight is one shape that moves from app to app
+    var glide: Namespace.ID? = nil
     let action: () -> Void
     @Environment(\.theme) private var theme
 
@@ -207,8 +215,15 @@ struct DockItemView: View {
             .frame(width: style == .text ? nil : size + 14)
             .padding(.horizontal, style == .text && !theme.splitsGroups ? 7 : 0)
             .frame(height: Metrics.buttonHeight)
-            .modifier(LiquidPress(kind: theme.splitsGroups ? .capsule : .bubble, role: isFront ? .active : nil, isScrollable: true,
+            .modifier(LiquidPress(kind: theme.splitsGroups ? .capsule : .bubble, role: isFront && glide == nil ? .active : nil, isScrollable: true,
                                   isLeadingEnd: true, isTrailingEnd: true, action: action))
+            .background {
+                if isFront, let glide {
+                    // a drop of glass sliding along the shelf
+                    GlassBackground(role: .active).matchedGeometryEffect(id: "front", in: glide)
+                }
+            }
+            .modifier(FlowingButton())
             .overlay(alignment: .bottom) { if showsDot && isRunning && style != .text { dot } }
             .overlay(alignment: .topTrailing) { if let badge, style != .text { badgeView(badge) } }
             .padding(.horizontal, spacing / 2)
@@ -283,6 +298,7 @@ struct DockStatus: View {
             .padding(.horizontal, 8)
             .frame(height: Metrics.buttonHeight)
             .background { if !theme.splitsGroups { GroupBackground() } }
+            .modifier(FlowingButton())
         }
         .onAppear { power.setVisible(true) }
         .onDisappear { power.setVisible(false) }

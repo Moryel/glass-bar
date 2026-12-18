@@ -132,6 +132,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             self.state.frontAppChanged(n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
             self.applyOwnBarApps()
         })
+        observers.append(ws.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.state.objectWillChange.send()
+        })
         observers.append(ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.state.spaces = Spaces.state()
             if self?.state.backdrop == .wallpaper { self?.state.refreshBackdropImage() }
@@ -205,8 +208,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
                 (15, { self.state.panel = .expanded }), (21, { self.state.panel = .app }),
                 (27, { self.state.objectWillChange.send(); self.state.previewBundleID = "com.apple.Safari" }),
                 (33, { self.state.objectWillChange.send(); self.state.previewBundleID = "com.apple.calculator" }),
+                (39, { self.state.objectWillChange.send(); self.state.previewBundleID = nil; self.pressed(at: self.state.width - 330, 52); self.state.panel = .nowPlaying }),
+                (45, { self.state.panel = .app }),
+                (51, { self.pressed(at: 48, 40); self.state.panel = .emoji }), (57, { self.state.panel = .app }),
+                (63, { self.pressed(at: self.state.width - 42, 40); self.state.isSiriActive = true }), (69, { self.state.isSiriActive = false }),
+                (75, { self.state.fn = true }), (81, { self.state.fn = false }),
             ]
             for (t, step) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: step) }
+        case "siriMotion":
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.pressed(at: self.state.width - 42, 40); self.state.isSiriActive = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 9) { self.state.isSiriActive = false }
+        case "dockMotion":
+            // the front app's highlight moving along the Dock (with -barMode dock)
+            for (i, id) in ["com.apple.finder", "com.apple.Safari", "com.apple.MobileSMS", "com.apple.mail", "com.apple.finder"].enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3 + Double(i) * 4) { self.state.objectWillChange.send(); self.state.previewBundleID = id }
+            }
         case "feedback": DispatchQueue.main.asyncAfter(deadline: .now() + 1) { FeedbackWindow.open() }
         case "themeZip":
             // a theme zipped for sharing and installed back from that zip (-testTheme <id>)
@@ -252,6 +268,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         if let dir = UserDefaults.standard.string(forKey: "testMorphFrames") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.drawMorphFrames(URL(fileURLWithPath: dir)) }
         }
+    }
+
+    /// a test stand-in for a finger let go of a button at `x`
+    private func pressed(at x: CGFloat, _ width: CGFloat) {
+        PressOrigin.frame = CGRect(x: x, y: 2, width: width, height: Metrics.buttonHeight)
+        PressOrigin.at = Date()
     }
 
     @MainActor private func drawMorphFrames(_ dir: URL) {
@@ -504,6 +526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         }))
         let themeItems = ThemeStore.shared.all.map { t in menuItem(t.displayName, #selector(selectTheme(_:)), state.theme.id == t.id, t.id) }
         m.addItem(submenuItem(L("Theme"), themeItems + [.separator(), menuItem(L("Play Theme Sounds"), #selector(toggleThemeSounds), ThemeSound.isEnabled),
+                                                        menuItem(L("Theme Animations"), #selector(toggleThemeAnimations), state.themeAnimations),
                                                         .separator(),
                                                         menuItem(L("Get More Themes…"), #selector(openStore), false),
                                                         menuItem(L("Open Themes Folder"), #selector(openThemesFolder), false),
@@ -639,6 +662,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         state.objectWillChange.send()
     }
     @objc func toggleThemeSounds() { Defaults.set("themeSounds", !ThemeSound.isEnabled) }
+    @objc func toggleThemeAnimations() { state.themeAnimations.toggle() }
 
     /// Double-clicked .glasstheme files are installed and applied.
     func application(_ application: NSApplication, open urls: [URL]) {
