@@ -26,20 +26,25 @@ enum Springs {
     static let minimalPress = Animation.spring(response: 0.24, dampingFraction: 0.66)
     static let minimalRelease = Animation.spring(response: 0.5, dampingFraction: 0.58)
 
-    static func press(_ t: Theme) -> Animation { t.isMinimal ? minimalPress : press }
-    static func release(_ t: Theme) -> Animation { t.isMinimal ? minimalRelease : release }
+    static func press(_ t: Theme) -> Animation { t.isKeys ? keyDown : t.isMinimal ? minimalPress : press }
+    static func release(_ t: Theme) -> Animation {
+        t.isKeys ? .spring(response: 0.3, dampingFraction: max(0.3, 0.75 - 0.2 * t.bounce)) : t.isMinimal ? minimalRelease : release
+    }
+    /// keycaps: a key goes down at once and springs back up
+    static let keyDown = Animation.spring(response: 0.14, dampingFraction: 0.9)
     /// while following the finger
     static let follow = Animation.interactiveSpring(response: 0.22, dampingFraction: 0.7)
-    /// panel changes; fluid themes take a little longer and settle softly. -testSlowMotion <factor> slows them for checking frames
-    static func panels(fluid: Bool) -> Animation {
-        fluid ? .spring(response: 0.58 * slow, dampingFraction: 0.8) : .spring(response: 0.45 * slow, dampingFraction: 0.8)
+    /// panel changes; fluid themes take a little longer and settle softly, keycaps so a ripple can be followed across the bar.
+    /// -testSlowMotion <factor> slows them for checking frames
+    static func panels(fluid: Bool, keys: Bool = false) -> Animation {
+        !fluid ? .spring(response: 0.45 * slow, dampingFraction: 0.8) : .spring(response: (keys ? 0.72 : 0.58) * slow, dampingFraction: keys ? 0.86 : 0.8)
     }
     static let entrance = Animation.spring(response: 1.1 * slow, dampingFraction: 0.9)
     /// the Dock's front highlight, launching and quitting apps
     static let dock = Animation.spring(response: 0.5 * slow, dampingFraction: 0.72)
     /// fluid themes: what a panel covers gets out of the way first
     static let stepAside = Animation.easeOut(duration: 0.16 * slow)
-    private static let slow = max(1, UserDefaults.standard.double(forKey: "testSlowMotion"))
+    static let slow = max(1, UserDefaults.standard.double(forKey: "testSlowMotion"))
 }
 
 /// Live state of a touch on a button (a class because SwiftUI's @State is a macro this toolchain can't expand).
@@ -99,7 +104,7 @@ struct GlassBackground: View {
     private var highlight: Color? { role.flatMap(theme.glassColor) }
 
     var body: some View {
-        if theme.isSkin { SkinBackground(role: role, isPressed: b.isPressed) } else { glass }
+        if theme.isSkin { SkinBackground(role: role, isPressed: b.isPressed) } else if theme.isKeys { KeycapBackground(role: role, b: b) } else { glass }
     }
 
     private var glass: some View {
@@ -203,19 +208,27 @@ struct LiquidPress: ViewModifier {
     func body(content: Content) -> some View {
         let tx = b.dragOffset.width, ty = b.dragOffset.height
         let stretch = abs(tanh(tx / 60))
-        let minimal = theme.isMinimal, effect = theme.pressEffect
-        let k = CGFloat(theme.bounce) * (effect == .liquid ? 1 : 0)
+        let minimal = theme.isMinimal, effect = theme.pressEffect, keys = theme.isKeys
+        // a key doesn't stretch or follow the finger, it goes down
+        let k = keys ? 0 : CGFloat(theme.bounce) * (effect == .liquid ? 1 : 0)
         let pop: CGFloat = effect == .pop && b.isPressed ? (kind == .capsule ? 0.12 : 0.08) : 0
+        let grow = keys ? -0.035 : pop + k * (kind == .capsule ? (minimal ? 0.08 : 0.1) : (minimal ? 0.05 : 0.04))
+        let depth = theme.keyDepth(b.isPressed)
         bracketed(content)
-            .symbolEffect(.bounce.down, options: .speed(1.5), value: isFluid ? b.taps : 0)
+            .symbolEffect(.bounce.down, options: .speed(1.5), value: isFluid && !keys ? b.taps : 0)
             .font(theme.font(13))
             .textCase(theme.letterCase)
             .tracking(theme.tracking)
-            .foregroundStyle(theme.isSkin ? theme.layer(role, pressed: b.isPressed).text : theme.text)
+            .foregroundStyle(legend)
+            // the legend is printed on the key's top, which goes down while held
+            .offset(y: keys ? (depth.travel - depth.wall) / 2 : 0)
             .frame(maxHeight: .infinity)
             .background {
                 switch kind {
                 case .capsule:
+                    GlassBackground(role: role, b: b)
+                case .bubble where theme.isKeys:
+                    // every key stands on its own
                     GlassBackground(role: role, b: b)
                 case .bubble where theme.isSkin:
                     SkinBackground(role: role, isPressed: b.isPressed, isGroupItem: true)
@@ -250,7 +263,7 @@ struct LiquidPress: ViewModifier {
             })
             .background { if isInspecting { StudioHitReporter(target: studioTarget) } }
             .contentShape(Rectangle())
-            .scaleEffect(b.isPressed ? 1 + pop + k * (kind == .capsule ? (minimal ? 0.08 : 0.1) : (minimal ? 0.05 : 0.04)) : 1)
+            .scaleEffect(b.isPressed ? 1 + grow : 1)
             .scaleEffect(x: 1 + k * (minimal ? 0.06 : 0.12) * stretch, y: 1 - k * (minimal ? 0.035 : 0.07) * stretch)
             .offset(x: k * (minimal ? 4 : 7) * tanh(tx / 45), y: k * (minimal ? 1 : 2) * tanh(ty / 25))
             .modifier(ShakeEffect(amount: b.shakes))
@@ -326,6 +339,11 @@ struct GroupBackground: View {
 }
 
 extension LiquidPress {
+    private var legend: AnyShapeStyle {
+        if theme.isKeys { return theme.keyLegend(role) }
+        return AnyShapeStyle(theme.isSkin ? theme.layer(role, pressed: b.isPressed).text : theme.text)
+    }
+
     /// ASCII borders hug the label: "[esc]", "[ / ]".
     @ViewBuilder func bracketed(_ c: Content) -> some View {
         let l = theme.layer(role, pressed: b.isPressed)
@@ -485,7 +503,8 @@ struct GlassSlider: View {
         GeometryReader { g in
             let w = max(1, g.size.width)
             ZStack {
-                if theme.isSkin { skinned(w) } else if theme.isMinimal { minimal(w) } else { classic(w) }
+                if theme.isSkin { skinned(w) } else if theme.isKeys { KeySlot(value: CGFloat(value), isThin: isThin, width: w, b: b) }
+                else if theme.isMinimal { minimal(w) } else { classic(w) }
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
@@ -645,8 +664,20 @@ struct Flow: Equatable {
     let isArriving: Bool
     /// the space the wave crosses: one app's controls, or the whole bar
     var space = "flow"
+    /// keycaps: where a ripple starts, in the space's coordinates; without one the wave runs from left to right
+    var origin: CGFloat? = nil
     /// the wave needs half the time to cross the bar, each button the other half to change
     func progress(at x: CGFloat) -> CGFloat { min(1, max(0, (t - min(1, max(0, x)) * 0.5) / 0.5)) }
+    /// inside a swap; at rest the bar's own wave (launch, wake) goes on through. A view at rest keeps the identity
+    /// of both sides of an asymmetric transition, so the removal's has to let it through too.
+    static func swapping(_ f: Flow, t: CGFloat, isInsertion: Bool, outer: Flow?) -> Flow {
+        (isInsertion ? t >= 1 : t <= 0) ? outer ?? Flow(t: 1, isArriving: true) : f
+    }
+    /// for a button at `frame` in a space `width` wide
+    func progress(_ frame: CGRect, in width: CGFloat) -> CGFloat {
+        guard let o = origin else { return progress(at: frame.midX / max(1, width)) }
+        return progress(at: abs(frame.midX - o) / max(1, o, width - o))
+    }
 }
 
 private struct FlowKey: EnvironmentKey { static let defaultValue: Flow? = nil }
@@ -658,20 +689,26 @@ extension EnvironmentValues {
 }
 
 /// A button riding the wave: the old one is squeezed ahead of it, the new one stretches out behind it in its place.
+/// Keys go down into the bar and come up out of it instead.
 struct FlowingButton: ViewModifier {
     @Environment(\.flow) private var flow
+    @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
         if let f = flow {
+            let keys = theme.isKeys
             content.visualEffect { v, g in
-                let frame = g.frame(in: .named(f.space)), width = g.bounds(of: .named(f.space))?.width ?? 1
-                let p = f.progress(at: frame.midX / max(1, width))
+                let p = f.progress(g.frame(in: .named(f.space)), in: g.bounds(of: .named(f.space))?.width ?? 1)
                 let rest = f.isArriving ? 1 - p : p   // 0 at rest, 1 gone
                 let eased = rest * rest * (3 - 2 * rest)
+                let key = KeyTravel(keys ? rest : 0, arriving: keys && f.isArriving)
                 return v
-                    .scaleEffect(x: 1 - 0.45 * eased, y: 1 - 0.22 * eased, anchor: f.isArriving ? .leading : .trailing)
-                    .blur(radius: 5 * eased)
-                    .opacity(1 - eased)
+                    .offset(y: key.y)
+                    .scaleEffect(x: keys ? key.scale : 1 - 0.45 * eased, y: keys ? key.scale : 1 - 0.22 * eased,
+                                 anchor: keys ? .bottom : f.isArriving ? .leading : .trailing)
+                    .blur(radius: keys ? 0 : 5 * eased)
+                    .brightness(key.brightness)
+                    .opacity(keys ? key.opacity : 1 - eased)
             }
         } else {
             content
@@ -682,8 +719,6 @@ struct FlowingButton: ViewModifier {
 struct LiquidSwap: ViewModifier, Animatable {
     var p: CGFloat
     let isInsertion: Bool
-    /// the bar's own wave (launch, wake) goes on through controls that are at rest
-    @Environment(\.flow) private var outer
     var animatableData: CGFloat {
         get { p }
         set { p = newValue }
@@ -693,7 +728,7 @@ struct LiquidSwap: ViewModifier, Animatable {
         let t = isInsertion ? p : 1 - p
         // the new controls are there before the old ones are gone, so the bar never goes dark in between
         content
-            .environment(\.flow, isInsertion && t >= 1 ? outer ?? Flow(t: 1, isArriving: true) : Flow(t: t, isArriving: isInsertion))
+            .transformEnvironment(\.flow) { $0 = Flow.swapping(Flow(t: t, isArriving: isInsertion), t: t, isInsertion: isInsertion, outer: $0) }
             .coordinateSpace(name: "flow")
             .mask(LinearGradient(stops: isInsertion
                     ? [.init(color: .black, location: 2 * t - 0.65), .init(color: .clear, location: 2 * t - 0.2)]

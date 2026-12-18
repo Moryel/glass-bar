@@ -2,13 +2,14 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Appearance theme ("Theme" in the menu). A theme without a skin uses one of the two glass styles plus colors and strengths.
+/// Appearance theme ("Theme" in the menu). A theme without a skin uses one of the built-in styles plus colors and strengths.
 /// Classic: pronounced glass, bright highlight, light ring. Minimal: Liquid Glass close to macOS 26; light refracting at the edge,
-/// glass thickening toward the edge, no ring. A theme with a skin (`Skin.swift`) draws every part its own way: terminal, pixel art…
+/// glass thickening toward the edge, no ring. Keys: the Mac's own keyboard, keys lit from below (`Keys.swift`).
+/// A theme with a skin (`Skin.swift`) draws every part its own way: terminal, pixel art…
 /// Built-in glass themes live in code; the others are .glasstheme packages (a folder with theme.json, fonts, images, sounds)
 /// or single JSON files. Missing keys take their default, so old files keep working when keys are added.
 struct Theme: Codable, Equatable, Identifiable {
-    enum Style: String, Codable, CaseIterable { case classic, minimal }
+    enum Style: String, Codable, CaseIterable { case classic, minimal, keys }
     enum FontDesign: String, Codable, CaseIterable { case standard, rounded, monospaced, serif }
     enum FontWeight: String, Codable, CaseIterable { case regular, medium, semibold, bold }
     /// standard: panels fade in; fluid: they grow out of the button that opened them and apps flow into each other
@@ -60,9 +61,9 @@ struct Theme: Codable, Equatable, Identifiable {
                             textColor: "#E8FDFF", accent: "#FF3EA5", sliderColor: "#4DE8FF", fontDesign: .rounded)
     static let liquid = Theme(id: "liquid", name: "Liquid", style: .minimal, glass: 1.15, edge: 1.3, glow: 1.3, bounce: 1.4,
                               accent: "#0A84FF", fontDesign: .rounded, motion: .fluid)
-    static let lumen = Theme(id: "lumen", name: "Lumen", style: .minimal, glassColor: "#E4ECFF", glass: 1.35, edge: 1.6, glow: 1.6,
-                             shadow: 1.2, bounce: 1.3, accent: "#0A84FF", fontWeight: .semibold, backdrop: "app", motion: .fluid)
-    static let builtIns = [classic, minimal, graphite, neon, liquid, lumen]
+    static let keycaps = Theme(id: "keycaps", name: "Keycaps", style: .keys, glassColor: "#2A2A2D", cornerRadius: 5.5,
+                               textColor: "#EDEDF0", backdrop: "off", motion: .fluid)
+    static let builtIns = [classic, minimal, graphite, neon, liquid, keycaps]
 
     /// The theme on the bar, for views that are drawn outside the environment (fonts in `Font.bar`).
     static var current = Theme.classic
@@ -71,6 +72,8 @@ struct Theme: Codable, Equatable, Identifiable {
     var displayName: String { isBuiltIn ? L(name) : name }
 
     var isMinimal: Bool { style == .minimal }
+    /// a skin draws its own way whatever the style
+    var isKeys: Bool { style == .keys && skin == nil }
     var glassTint: Color { Color(hexString: glassColor) ?? .white }
     var text: Color { Color(hexString: textColor) ?? .white }
     var accentColor: Color? { Color(hexString: accent) }

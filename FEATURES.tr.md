@@ -37,7 +37,7 @@ Durum: ✅ var · 🟡 kısmen · ❌ yok · ⛔ yapılamaz (veriyi yalnız o uy
 | Belirli uygulamalarda hep F tuşları | ✅ |
 | Yazma önerilerini göster | ✅ |
 | fn + ⌃/⌥/⇧/⌘ + F tuşu | ✅ basılı değiştiriciler F tuşuna eklenir |
-| Orijinalde olmayan: Tema (Klasik, Sade Liquid Glass, Grafit, Neon, Sıvı, Lumen, Terminal, 8-Bit Arcade); Tema animasyonları kapatılınca Sıvı ve Lumen durgun kalır | ✅ |
+| Orijinalde olmayan: Tema (Klasik, Sade Liquid Glass, Grafit, Neon, Sıvı, Tuşlar, Terminal, 8-Bit Arcade); Tema animasyonları kapatılınca Sıvı ve Tuşlar durgun kalır | ✅ |
 | Orijinalde olmayan: JSON ile kendi temanı yazma; skin, roller, simge haritası, yazı tipi, basma efekti ve ses ([docs/THEMES.md](docs/THEMES.md)); `.glasstheme` paketleri çift tıkla kurulur; menüde Open Themes Folder ve Reload Themes and Layouts | ✅ (`Theme.swift`, `Skin.swift`) |
 | Orijinalde olmayan: layout'lar, her uygulamaya JSON ile kendi düğmelerin (kısayol, menü komutu, bağlantı, uygulama açma) ([docs/LAYOUTS.md](docs/LAYOUTS.md)) | ✅ (`Layout.swift`) |
 | Orijinalde olmayan: GlassBar Hub, tema ve layout mağazası (öne çıkan, yeni, en çok kurulan, son güncellenen, kategoriler, arama, yüklüler, güncellemeler; deponun `themes` klasöründen tek tıkla kurulum) | ✅ (`Hub.swift`) |

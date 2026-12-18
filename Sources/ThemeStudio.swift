@@ -769,6 +769,7 @@ private struct StudioPartForm: View {
             Picker(L("Style"), selection: $m.draft.style) {
                 Text(L("Classic")).tag(Theme.Style.classic)
                 Text(L("Minimal Liquid Glass")).tag(Theme.Style.minimal)
+                Text(L("Keycaps")).tag(Theme.Style.keys)
             }
             .pickerStyle(.segmented)
         }

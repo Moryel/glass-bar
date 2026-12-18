@@ -18,7 +18,11 @@ struct TouchBarView: View {
                     // while a temporary panel (emoji, tabs, Now Playing…) is open, "Done" like the original: closes the panel, sends no key
                     let showsDone = d.panel == .emoji || d.panel == .tabs || d.panel == .nowPlaying || d.panel == .menuBar
                     GlassButton(width: Metrics.escWidth, highlight: showsDone ? .active : nil, action: showsDone ? d.handleEsc : d.esc) {
-                        if showsDone { BarText("Done") } else { Text("esc").kerning(0.3) }
+                        if showsDone { BarText("Done") } else if d.theme.isKeys {
+                            // in the corner, where Apple's keyboards print it
+                            Text("esc").font(d.theme.font(11)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                                .padding(.leading, 8).padding(.bottom, 5)
+                        } else { Text("esc").kerning(0.3) }
                     }
                         .transition(.focusIn)
                 }
@@ -58,7 +62,7 @@ struct TouchBarView: View {
         .font(d.theme.font(14))
         .textCase(d.theme.letterCase)
         .environment(\.isFluid, d.isFluid)
-        .animation(Springs.panels(fluid: d.isFluid), value: d.animationKey)
+        .animation(Springs.panels(fluid: d.isFluid, keys: d.theme.isKeys), value: d.animationKey)
         .onAppear {
             // after launch and wake the buttons come in as one wave
             guard d.isFluid, !d.isPreview else { return }
@@ -78,31 +82,35 @@ struct MainArea: View {
 
     @ViewBuilder private var currentPanel: some View {
         switch d.panel {
-        case .expanded: HStack(spacing: 0) { ExpandedControlStrip(d: d, isClosable: true) }.transition(d.isFluid ? .morph : .focusIn).zIndex(1)
+        case .expanded:
+            HStack(spacing: 0) { ExpandedControlStrip(d: d, isClosable: true) }
+                .transition(d.isFluid ? (d.theme.isKeys ? .keySwap : .morph) : .focusIn).zIndex(1)
         case .nowPlaying: grown { NowPlayingBar(d: d) }
         case .tabs: grown { TabsBar(d: d) }
         case .emoji: grown { EmojiBar(d: d) }
         case .menuBar: grown { MenuBarRow(d: d, isClosable: true) }
         case .app, .brightness, .volume:
             if d.screenshotTool != nil && !d.fn {
-                WithControlStrip(d: d) { ScreenshotBar(d: d) }.transition(d.isFluid ? .fluidOut : .focusIn)
+                WithControlStrip(d: d) { ScreenshotBar(d: d) }.transition(d.barChange)
             } else {
             switch d.activeBarMode {
-            case .fKeys: FunctionKeysRow(d: d).transition(d.isFluid ? .liquidSwap : .focusIn)
-            case .expanded: ExpandedControlStrip(d: d, isClosable: false).transition(d.isFluid ? .fluidOut : .focusIn)
-            case .spaces: WithControlStrip(d: d) { SpacesRow(d: d) }.transition(d.isFluid ? .fluidOut : .focusIn)
-            case .quickActions: WithControlStrip(d: d) { QuickActionsRow(d: d) }.transition(d.isFluid ? .fluidOut : .focusIn)
-            case .app: WithControlStrip(d: d) { AppArea(d: d) }.transition(d.isFluid ? .fluidOut : .focusIn)
-            case .dock: DockBar(d: d).transition(d.isFluid ? .fluidOut : .focusIn)
-            case .menuBar: WithControlStrip(d: d) { MenuBarRow(d: d) }.transition(d.isFluid ? .fluidOut : .focusIn)
+            case .fKeys: FunctionKeysRow(d: d).transition(d.isFluid ? d.appChange : .focusIn)
+            case .expanded: ExpandedControlStrip(d: d, isClosable: false).transition(d.barChange)
+            case .spaces: WithControlStrip(d: d) { SpacesRow(d: d) }.transition(d.barChange)
+            case .quickActions: WithControlStrip(d: d) { QuickActionsRow(d: d) }.transition(d.barChange)
+            case .app: WithControlStrip(d: d) { AppArea(d: d) }.transition(d.barChange)
+            case .dock: DockBar(d: d).transition(d.barChange)
+            case .menuBar: WithControlStrip(d: d) { MenuBarRow(d: d) }.transition(d.barChange)
             }
             }
         }
     }
 
-    /// fluid themes: grows out of the button that opened it and back into it
+    /// fluid themes: grows out of the button that opened it and back into it; keys come up around it
     @ViewBuilder private func grown<V: View>(@ViewBuilder _ v: () -> V) -> some View {
-        if d.isFluid {
+        if d.isFluid && d.theme.isKeys {
+            HStack(spacing: 0) { v() }.transition(.keySwap).zIndex(1)
+        } else if d.isFluid {
             let panel = v()
             HStack(spacing: 0) { GrowOut(from: d.panelOrigin) { panel } }.transition(.morph).zIndex(1)
         } else {
@@ -153,6 +161,8 @@ struct AmbientLight: View {
     let style: Backdrop
     let image: NSImage?
     @ObservedObject private var light = TouchLight.shared
+    @Environment(\.theme) private var theme
+    @Environment(\.isFluid) private var isFluid
 
     var body: some View {
         ZStack {
@@ -172,10 +182,13 @@ struct AmbientLight: View {
     /// Light seeping through the glass behind the touched button.
     @ViewBuilder private var touchGlow: some View {
         if style == .off {
+            // keys: the backlight wells up between the keys around the pressed one, and spreads as it fades
+            let keys = theme.isKeys
             Ellipse()
-                .fill(RadialGradient(colors: [.white.opacity(0.12), .white.opacity(0.05), .clear],
+                .fill(RadialGradient(colors: [.white.opacity(keys ? 0.3 : 0.12), .white.opacity(keys ? 0.1 : 0.05), .clear],
                                      center: .center, startRadius: 0, endRadius: 55))
                 .frame(width: 110, height: 70)
+                .scaleEffect(keys && isFluid ? CGFloat(1.8 - 0.8 * light.intensity) : 1)
                 .position(light.position)
                 .opacity(light.intensity)
         } else {
@@ -347,7 +360,7 @@ struct ExpandedControlStrip: View {
     @Environment(\.morphProgress) private var p
 
     var body: some View {
-        if d.isFluid {
+        if d.isFluid && !d.theme.isKeys {
             strip.modifier(Unfold(p: p, from: d.collapsedStripFrame))
         } else {
             strip
@@ -430,13 +443,13 @@ struct PopUpSlider: View {
                     .frame(width: 30, height: Metrics.buttonHeight).contentShape(Rectangle())
                     .onTapGesture { d.sliderStep(k, 1) }
             }
-            .foregroundStyle(d.theme.isSkin ? d.theme.layer(nil).text : .white)
+            .foregroundStyle(d.theme.buttonText)
             .padding(.horizontal, 6)
             .frame(width: w, height: Metrics.buttonHeight, alignment: .trailing)
             .clipShape(Rectangle().inset(by: e < 1 ? 0 : -20)) // at full size the pressed knob may stick out
             .background(GlassBackground())
-            // a little jelly squash halfway through
-            .scaleEffect(y: 1 - 0.1 * sin(.pi * e))
+            // a little jelly squash halfway through (keys are firm)
+            .scaleEffect(y: d.theme.isKeys ? 1 : 1 - 0.1 * sin(.pi * e))
             .allowsHitTesting(isClosable)
             .position(x: x, y: Metrics.barHeight / 2)
             .transition(.scale(scale: 0.85, anchor: .trailing).combined(with: .opacity))
@@ -892,7 +905,7 @@ struct AppSwap<Content: View>: View {
                 HStack(spacing: Metrics.spacing) { content() }
                     .id(d.frontBundleID)
                     // not while the bar's own wave plays (the front app is often found right after launch)
-                    .transition(d.entrance < 1 ? .identity : .liquidSwap)
+                    .transition(d.entrance < 1 ? .identity : d.appChange)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {

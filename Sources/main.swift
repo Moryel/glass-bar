@@ -178,6 +178,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         applyOwnBarApps()
 
         // for screenshot testing: open GlassBar.app --args -testPanel expanded|brightness|volume|siri|fn|…
+        // (-testApp <bundle id> shows that app's controls whatever is in front)
+        if let id = UserDefaults.standard.string(forKey: "testApp") { state.previewBundleID = id }
         switch UserDefaults.standard.string(forKey: "testPanel") {
         case "expanded": state.panel = .expanded
         case "brightness": state.panel = .brightness
@@ -202,19 +204,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { DFR.dismiss(self.modalTouchBar) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 7) { NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidWakeNotification, object: nil) }
         case "motion":
-            // the fluid changes one after another (with -barMode app, and -testSlowMotion to look at single frames)
+            // the fluid changes one after another (with -barMode app, and -testSlowMotion to look at single frames);
+            // panels close with their ✕, the first button
+            let close: CGFloat = state.showsEsc ? 71 : 3
             let steps: [(Double, () -> Void)] = [
                 (3, { self.state.panel = .brightness }), (9, { self.state.panel = .app }),
-                (15, { self.state.panel = .expanded }), (21, { self.state.panel = .app }),
+                (15, { self.pressed(at: self.state.collapsedStripFrame?.minX ?? self.state.width - 260, 32); self.state.panel = .expanded }),
+                (21, { self.pressed(at: close, 32); self.state.panel = .app }),
                 (27, { self.state.objectWillChange.send(); self.state.previewBundleID = "com.apple.Safari" }),
                 (33, { self.state.objectWillChange.send(); self.state.previewBundleID = "com.apple.calculator" }),
                 (39, { self.state.objectWillChange.send(); self.state.previewBundleID = nil; self.pressed(at: self.state.width - 330, 52); self.state.panel = .nowPlaying }),
-                (45, { self.state.panel = .app }),
-                (51, { self.pressed(at: 48, 40); self.state.panel = .emoji }), (57, { self.state.panel = .app }),
+                (45, { self.pressed(at: close, 32); self.state.panel = .app }),
+                (51, { self.pressed(at: 48, 40); self.state.panel = .emoji }), (57, { self.pressed(at: close, 32); self.state.panel = .app }),
                 (63, { self.pressed(at: self.state.width - 42, 40); self.state.isSiriActive = true }), (69, { self.state.isSiriActive = false }),
                 (75, { self.state.fn = true }), (81, { self.state.fn = false }),
             ]
             for (t, step) in steps { DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: step) }
+        case "entrance":
+            // the launch wave again, once the bar is surely on screen
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                self.state.entrance = 0
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation(Springs.entrance) { self.state.entrance = 1 } }
+            }
         case "siriMotion":
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.pressed(at: self.state.width - 42, 40); self.state.isSiriActive = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 9) { self.state.isSiriActive = false }

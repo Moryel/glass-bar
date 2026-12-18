@@ -139,7 +139,7 @@ extension Theme {
     /// Text on a group's shelf (the Dock's status, separators): bar text only when the shelf isn't drawn.
     var shelfText: Color { splitsGroups ? barText : buttonText }
     /// Text inside a plain button.
-    var buttonText: Color { isSkin ? layer(nil).text : .white }
+    var buttonText: Color { isSkin ? layer(nil).text : isKeys ? key(nil).legend : .white }
     /// Waves and sound bars: the slider color, else the bar text.
     var waveColor: Color { sliderFill ?? barText }
 
@@ -162,8 +162,8 @@ extension Theme {
         return l
     }
 
-    /// Groups are drawn as separate buttons when the border can't be shared (ASCII brackets, pixel edges).
-    var splitsGroups: Bool { isSkin && ["ascii", "pixel"].contains(layer(nil).border) }
+    /// Groups are drawn as separate buttons when the border can't be shared (ASCII brackets, pixel edges), and as separate keys.
+    var splitsGroups: Bool { isKeys || isSkin && ["ascii", "pixel"].contains(layer(nil).border) }
 
     var pressEffect: PressEffect { PressEffect(rawValue: skin?.press ?? "") ?? (isSkin ? .pop : .liquid) }
 
@@ -260,7 +260,8 @@ enum ThemeSound {
     private static var cache: [String: NSSound] = [:]
 
     static func play(_ event: String, _ theme: Theme) {
-        guard isEnabled, let name = theme.skin?.sounds?[event] else { return }
+        // keys click
+        guard isEnabled, let name = theme.skin?.sounds?[event] ?? (theme.isKeys && event == "tap" ? "click" : nil) else { return }
         let key = (theme.baseURL?.path ?? "") + "/" + name
         if cache[key] == nil {
             if let data = synthesized(name) { cache[key] = NSSound(data: data) }

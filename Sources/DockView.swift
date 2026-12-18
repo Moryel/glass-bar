@@ -48,7 +48,7 @@ struct DockRow: View {
             Color.clear.frame(width: 2)
             ForEach(items) { a in
                 item(a, style, items: items)
-                    .transition(d.isFluid ? .scale(scale: 0.3).combined(with: .opacity) : .opacity)
+                    .transition(!d.isFluid ? .opacity : theme.isKeys ? .keyPop : .scale(scale: 0.3).combined(with: .opacity))
             }
             if !recents.isEmpty {
                 separator(style)
@@ -114,7 +114,7 @@ struct DockRow: View {
         DockItemView(app: a, style: style, size: iconSize, isFront: isFront, isRunning: isRunning,
                      isHidden: dock.hidden.contains(a.id), showsDot: s.showsDots && s.content != .running,
                      badge: badge, spacing: itemSpacing, isLaunching: dock.launching.contains(a.id),
-                     glide: d.isFluid && !theme.isSkin ? glide : nil) {
+                     glide: d.isFluid && !theme.isSkin && !theme.isKeys ? glide : nil) {
             release(a, isFront: isFront)
         }
         // the app that comes to the front scrolls into view
@@ -253,7 +253,9 @@ struct DockItemView: View {
         return Group {
             if style == .pixel { Rectangle().fill(color).frame(width: 3, height: 2) } else { Circle().fill(color).frame(width: 3, height: 3) }
         }
-        .offset(y: -0.5)
+        // on a key: on its top, lit
+        .shadow(color: theme.isKeys ? color : .clear, radius: 1.5)
+        .offset(y: theme.isKeys ? -3.5 : -0.5)
     }
 
     @ViewBuilder private func badgeView(_ s: String) -> some View {
