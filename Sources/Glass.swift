@@ -245,7 +245,9 @@ struct LiquidPress: ViewModifier {
                     withAnimation(Springs.follow) { TouchLight.shared.position.x = b.frameInBar.minX + e.location.x }
                 }
                 .onEnded { e in
-                    var isInside = CGRect(origin: .zero, size: b.size).insetBy(dx: -14, dy: -24).contains(e.location)
+                    // the size comes from layout; if it never arrived, judge by how far the finger moved
+                    var isInside = b.size.width < 1 ? hypot(e.translation.width, e.translation.height) < 30
+                        : CGRect(origin: .zero, size: b.size).insetBy(dx: -14, dy: -24).contains(e.location)
                     // the strip scrolls under the finger, so the button's own coordinates barely see the slide
                     if isScrollable && (abs(e.translation.width) > 8 || ScrollState.scrolledAt > b.pressedAt) { isInside = false }
                     if b.isSliding { b.isSliding = false; onSlideEnd?(); isInside = false }
@@ -253,6 +255,7 @@ struct LiquidPress: ViewModifier {
                     b.dragOffset = .zero
                     withAnimation(.easeOut(duration: 0.55)) { b.glow = 0 }
                     withAnimation(.easeOut(duration: 0.7)) { TouchLight.shared.intensity = 0 }
+                    InputLog.note("tap ends \(isInside ? "inside, runs" : "outside") at \(Int(e.location.x)),\(Int(e.location.y)) on a \(Int(b.size.width))×\(Int(b.size.height)) button, moved \(Int(e.translation.width))")
                     if isInside { action() }
                 })
     }

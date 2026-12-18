@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import ApplicationServices
 import AudioToolbox
 import CoreAudio
@@ -326,5 +327,41 @@ extension NSImage {
         let c = NSColor(srgbRed: r / total, green: g / total, blue: b / total, alpha: 1)
         return NSColor(hue: c.hueComponent, saturation: max(0.55, c.saturationComponent),
                        brightness: max(0.8, c.brightnessComponent), alpha: 1)
+    }
+}
+
+/// The first touches of a launch go to the log, to tell a touch that never arrives from one a button ignores.
+enum InputLog {
+    private static var count = 0
+
+    static func note(_ line: String) {
+        guard count < 40 else { return }
+        count += 1
+        SystemControl.log("input: " + line)
+    }
+
+    /// what System Settings > Keyboard > Touch Bar shows
+    static var systemMode: String {
+        CFPreferencesCopyAppValue("PresentationModeGlobal" as CFString, "com.apple.touchbar.agent" as CFString) as? String ?? "default"
+    }
+}
+
+/// The bar's view; only logs what reaches it and passes everything on.
+final class LoggingHostingView<Content: View>: NSHostingView<Content> {
+    override func touchesBegan(with event: NSEvent) {
+        let t = event.touches(matching: .began, in: self).first
+        InputLog.note("touch begins at \(Int(t?.location(in: self).x ?? -1)), \(t?.type == .direct ? "direct" : "indirect")")
+        super.touchesBegan(with: event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        InputLog.note("mouse down at \(Int(convert(event.locationInWindow, from: nil).x))")
+        super.mouseDown(with: event)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let v = super.hitTest(point)
+        if v == nil { InputLog.note("hit test at \(Int(point.x)) finds nothing (bar is \(Int(bounds.width)) wide)") }
+        return v
     }
 }

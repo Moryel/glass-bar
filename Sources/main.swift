@@ -302,7 +302,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         }
         guard identifier == mainItemIdentifier else { return nil }
         let o = NSCustomTouchBarItem(identifier: identifier)
-        let hostingView = NSHostingView(rootView: TouchBarView(d: state))
+        let hostingView = LoggingHostingView(rootView: TouchBarView(d: state))
         hostingView.translatesAutoresizingMaskIntoConstraints = false
         let w = hostingView.widthAnchor.constraint(equalToConstant: state.width)
         w.priority = .defaultHigh
@@ -657,7 +657,7 @@ SettingsMigration.run()
 Edition.importReleaseSettings()
 
 // for diagnostics: ~/Library/Logs/GlassBar.log, started before the themes load so their problems end up in it
-try? "\(Date()) launched · Accessibility: \(SystemControl.hasAccessibility ? "yes" : "NO") · model: \(Hardware.model)\n"
+try? "\(Date()) launched · Accessibility: \(SystemControl.hasAccessibility ? "yes" : "NO") · model: \(Hardware.model) · macOS \(ProcessInfo.processInfo.operatingSystemVersionString) · Touch Bar shows: \(InputLog.systemMode)\n"
     .write(to: Edition.logURL, atomically: true, encoding: .utf8)
 let app = NSApplication.shared
 let appDelegate = AppDelegate()
