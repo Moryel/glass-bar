@@ -380,11 +380,13 @@ struct BarText: View {
         let f = theme.font(size, Font.Weight(weight))
         // measured with zeros so the width doesn't jump as a value changes
         Text(s).font(f).tracking(theme.tracking).lineLimit(1)
-            // fluid themes roll changing digits (the clock, the battery)
-            .fluid(tabular && isFluid) { $0.contentTransition(.numericText()).animation(.smooth(duration: 0.45), value: s) }
+            // fluid themes fade changing values (the clock, the battery). Not the numeric roll: it runs about a second
+            // whatever the curve, and every frame redraws the bar (65 frames a minute against 22)
+            .fluid(tabular && isFluid) { $0.contentTransition(.opacity).animation(.easeOut(duration: 0.3), value: s) }
             .frame(width: ceil(w) + 6)
     }
 }
+
 
 extension Font.Weight {
     init(_ w: NSFont.Weight) {

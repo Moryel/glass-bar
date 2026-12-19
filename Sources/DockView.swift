@@ -277,7 +277,8 @@ struct DockItemView: View {
     }
 }
 
-/// Battery and clock on the right, read once a minute and when the charger changes.
+/// Battery and clock on the right, read once a minute and when the charger changes. A tap does what the menu bar's
+/// would: battery settings, Notification Center (Calendar over a full screen app).
 struct DockStatus: View {
     var showsBattery = true
     var showsClock = true
@@ -286,24 +287,37 @@ struct DockStatus: View {
 
     var body: some View {
         TimelineView(.everyMinute) { t in
-            HStack(spacing: 4) {
-                if showsBattery, let b = Battery.read() {
-                    HStack(spacing: 1) {
-                        if Battery.isLowPower { Icon(b.symbol).foregroundStyle(Battery.lowPowerColor) } else { Icon(b.symbol) }
-                        BarText(verbatim: "\(b.percent)%", tabular: true)
+            let battery = showsBattery ? Battery.read() : nil
+            HStack(spacing: 0) {
+                if let b = battery {
+                    item(isFirst: true, isLast: !showsClock, action: SystemControl.openBatterySettings) {
+                        HStack(spacing: 1) {
+                            if Battery.isLowPower { Icon(b.symbol).foregroundStyle(Battery.lowPowerColor) } else { Icon(b.symbol) }
+                            BarText(verbatim: "\(b.percent)%", tabular: true)
+                        }
                     }
                 }
-                if showsClock { BarText(verbatim: t.date.formatted(.dateTime.hour().minute()), tabular: true) }
+                if showsClock {
+                    item(isFirst: battery == nil, isLast: true, action: SystemControl.openClock) {
+                        BarText(verbatim: t.date.formatted(.dateTime.hour().minute()), tabular: true)
+                    }
+                }
             }
-            .font(.bar(12))
-            .foregroundStyle(theme.shelfText)
-            .padding(.horizontal, 8)
             .frame(height: Metrics.buttonHeight)
             .background { if !theme.splitsGroups { GroupBackground() } }
             .modifier(FlowingButton())
         }
         .onAppear { power.setVisible(true) }
         .onDisappear { power.setVisible(false) }
+    }
+
+    private func item<Label: View>(isFirst: Bool, isLast: Bool, action: @escaping () -> Void, @ViewBuilder _ label: () -> Label) -> some View {
+        label()
+            .font(.bar(12))
+            .foregroundStyle(theme.shelfText)
+            .padding(.horizontal, 6)
+            .frame(height: Metrics.buttonHeight)
+            .modifier(LiquidPress(kind: theme.splitsGroups ? .capsule : .bubble, isLeadingEnd: isFirst, isTrailingEnd: isLast, action: action))
     }
 }
 

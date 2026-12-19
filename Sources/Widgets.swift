@@ -423,7 +423,7 @@ struct WidgetView: View {
             switch kind {
             case .clock:
                 TimelineView(.everyMinute) { t in
-                    capsule(value: t.date.formatted(.dateTime.hour().minute()), role: nil, action: SystemControl.openNotificationCenter)
+                    capsule(value: t.date.formatted(.dateTime.hour().minute()), role: nil, action: SystemControl.openClock)
                 }
             case .date:
                 TimelineView(.everyMinute) { t in
@@ -457,8 +457,7 @@ struct WidgetView: View {
             case .battery:
                 if let b = data.battery {
                     capsule(value: "\(b.percent)%", role: b.isCharging ? .success : b.percent <= 20 ? .warning : nil, symbol: b.symbol,
-                            iconColor: Battery.isLowPower ? Battery.lowPowerColor : nil,
-                            action: { open("x-apple.systempreferences:com.apple.Battery-Settings.extension") })
+                            iconColor: Battery.isLowPower ? Battery.lowPowerColor : nil, action: SystemControl.openBatterySettings)
                 }
             case .headphones:
                 if let level = data.headphones {

@@ -58,6 +58,8 @@ final class AppState: ObservableObject {
     /// video playing in Safari
     @Published var safariVideo: SafariVideo?
     private var safariStoryboardKey = ""
+    private var lastSafariRead = Date.distantPast
+    private var isReadingSafariVideo = false
     private var photosVideoID = ""
     /// set while the ⇧⌘5 tool is open; the bar shows its buttons
     @Published var screenshotTool: ScreenshotTool?
@@ -536,9 +538,9 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// From the timer in main.swift; while Calendar is in front, reads the unit checked in the View menu.
+    /// From the timer in main.swift; while Calendar's controls are on the bar, reads the unit checked in the View menu.
     func refreshCalendar() {
-        guard frontBundleID == "com.apple.iCal", panel == .app, let pid = frontApp?.processIdentifier else { return }
+        guard frontBundleID == "com.apple.iCal", panel == .app, activeBarMode == .app, let pid = frontApp?.processIdentifier else { return }
         SystemControl.workQueue.async {
             let b: Calendar.Component = AX.isChecked(pid, "Day") ? .day : AX.isChecked(pid, "Week") ? .weekOfYear : .month
             DispatchQueue.main.async {
@@ -550,9 +552,9 @@ final class AppState: ObservableObject {
     }
 
     // MARK: Contacts
-    /// From the timer in main.swift; reads the selected contact only while Contacts is in front.
+    /// From the timer in main.swift; reads the selected contact only while Contacts' controls are on the bar.
     func refreshContact() {
-        guard frontBundleID == Contact.bundleID, panel == .app else { return }
+        guard frontBundleID == Contact.bundleID, panel == .app, activeBarMode == .app else { return }
         SystemControl.workQueue.async {
             let k = Contact.read()
             DispatchQueue.main.async { if k != self.contact { self.contact = k } }
@@ -560,9 +562,9 @@ final class AppState: ObservableObject {
     }
 
     // MARK: Photos video
-    /// From the timer in main.swift; reads the player only while Photos is in front.
+    /// From the timer in main.swift; reads the player only while Photos' controls are on the bar.
     func refreshPhotosVideo() {
-        guard frontBundleID == PhotosPlayer.bundleID, panel == .app, let pid = frontApp?.processIdentifier else {
+        guard frontBundleID == PhotosPlayer.bundleID, panel == .app, activeBarMode == .app, let pid = frontApp?.processIdentifier else {
             if photosVideo != nil { photosVideo = nil }
             return
         }
@@ -616,17 +618,25 @@ final class AppState: ObservableObject {
     }
 
     // MARK: Safari video
-    /// From the timer in main.swift; reads the page's video only while Safari is in front. If a video has started
-    /// (or is playing), the Safari bar turns into a player.
+    /// From the timer in main.swift; reads the page's video only while Safari's controls are on the bar. If a video has started
+    /// (or is playing), the Safari bar turns into a player. Each read runs script in the page, so it's every second only
+    /// while a video plays or for a few seconds after a click or key press; otherwise every 5 s.
     func refreshSafariVideo() {
-        guard frontBundleID == "com.apple.Safari", panel == .app, !isSiriActive else {
+        guard frontBundleID == "com.apple.Safari", panel == .app, activeBarMode == .app, !isSiriActive else {
             if safariVideo != nil { safariVideo = nil }
+            lastSafariRead = .distantPast
             return
         }
+        let now = Date()
+        guard !isReadingSafariVideo, safariVideo?.isPaused == false || now.timeIntervalSince(lastInput) < 5
+                || now.timeIntervalSince(lastSafariRead) >= 5 else { return }
+        isReadingSafariVideo = true
+        lastSafariRead = now
         SystemControl.workQueue.async {
             var v = SafariPlayer.read()
             if let x = v, x.isPaused && x.elapsed < 0.5 { v = nil }
             DispatchQueue.main.async {
+                self.isReadingSafariVideo = false
                 if var v, Date().timeIntervalSince(self.lastScrub) < 1.5, let old = self.safariVideo { v.position = old.position; self.safariVideo = v }
                 else if v != self.safariVideo { self.safariVideo = v }
                 guard let v else { return }
@@ -713,11 +723,13 @@ final class AppState: ObservableObject {
     // MARK: typing suggestions
     /// Only where text is typed: outside Finder, Music and QuickTime, and while app controls are visible.
     func refreshSuggestions() {
-        guard showsSuggestions, SystemControl.hasAccessibility, panel == .app, activeBarMode == .app, !isSiriActive,
+        guard showsSuggestions, panel == .app, activeBarMode == .app, !isSiriActive,
               !["com.apple.finder", NowPlaying.music, NowPlaying.quickTime, NowPlaying.spotify].contains(frontBundleID)
         else { if suggestions.isActive { suggestions = Suggestions() }; return }
         // the text only changes after a key press or a click, so there's nothing to read the rest of the time
         guard !isReadingSuggestions, Date().timeIntervalSince(lastInput) < 1 else { return }
+        // an IPC round trip, so not on every tick
+        guard SystemControl.hasAccessibility else { if suggestions.isActive { suggestions = Suggestions() }; return }
         isReadingSuggestions = true
         SystemControl.workQueue.async {
             let b = TextContext.read()

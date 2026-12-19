@@ -171,20 +171,27 @@ enum InputSource {
 }
 
 extension SystemControl {
-    /// Opens Notification Center by pressing the clock in the menu bar (Accessibility).
-    static func openNotificationCenter() {
-        guard let cc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter").first else { return }
+    /// Opens Notification Center by pressing the clock in the menu bar (Accessibility). False when there's no menu bar
+    /// to press, as over a full screen app.
+    @discardableResult static func openNotificationCenter() -> Bool {
+        guard let cc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter").first else { return false }
         let appElement = AXUIElementCreateApplication(cc.processIdentifier)
         var menuBar: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(appElement, "AXExtrasMenuBar" as CFString, &menuBar) == .success, let menuBar else { return }
+        guard AXUIElementCopyAttributeValue(appElement, "AXExtrasMenuBar" as CFString, &menuBar) == .success, let menuBar else { return false }
         var children: CFTypeRef?
         AXUIElementCopyAttributeValue(menuBar as! AXUIElement, kAXChildrenAttribute as CFString, &children)
         for o in (children as? [AXUIElement]) ?? [] {
             var identifier: CFTypeRef?
             AXUIElementCopyAttributeValue(o, kAXIdentifierAttribute as CFString, &identifier)
-            if (identifier as? String) == "com.apple.menuextra.clock" { AXUIElementPerformAction(o, kAXPressAction as CFString); return }
+            if (identifier as? String) == "com.apple.menuextra.clock" { return AXUIElementPerformAction(o, kAXPressAction as CFString) == .success }
         }
+        return false
     }
+
+    /// What the menu bar clock does; Calendar when the menu bar is hidden.
+    static func openClock() { if !openNotificationCenter() { openApp("com.apple.iCal") } }
+
+    static func openBatterySettings() { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")!) }
 
     static func showDesktop() { run("/System/Applications/Mission Control.app/Contents/MacOS/Mission Control", ["1"]) }
     static func startScreenSaver() { open("/System/Library/CoreServices/ScreenSaverEngine.app") }
