@@ -348,10 +348,34 @@ enum InputLog {
 
 /// The bar's view; only logs what reaches it and passes everything on.
 final class LoggingHostingView<Content: View>: NSHostingView<Content> {
+    private var touchStart: (x: CGFloat, at: Date)?
+
     override func touchesBegan(with event: NSEvent) {
         let t = event.touches(matching: .began, in: self).first
         InputLog.note("touch begins at \(Int(t?.location(in: self).x ?? -1)), \(t?.type == .direct ? "direct" : "indirect")")
+        if let t { touchStart = (t.location(in: self).x, Date()) }
         super.touchesBegan(with: event)
+    }
+
+    override func touchesEnded(with event: NSEvent) {
+        super.touchesEnded(with: event)
+        guard let start = touchStart, let t = event.touches(matching: .ended, in: self).first else { return }
+        touchStart = nil
+        let x = t.location(in: self).x, heldFor = Date().timeIntervalSince(start.at)
+        // let SwiftUI handle the same touch first
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            guard !TapFallback.gesturesWork else { return }
+            let isTap = abs(x - start.x) < 12 && heldFor < 1
+            let action = isTap ? TapFallback.action(at: start.x) : nil
+            InputLog.note("touch ends at \(Int(x)), no button saw it\(action != nil ? ", tapped the one under it" : "")")
+            action?()
+        }
+    }
+
+    override func touchesCancelled(with event: NSEvent) {
+        if touchStart != nil { InputLog.note("touch cancelled") }
+        touchStart = nil
+        super.touchesCancelled(with: event)
     }
 
     override func mouseDown(with event: NSEvent) {

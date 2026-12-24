@@ -65,6 +65,63 @@ final class PressState: ObservableObject {
     @Published var taps = 0
 }
 
+/// On some Macs the bar's view gets the touches but the buttons' gestures never do (issue #2). The view then
+/// taps the button under the finger itself.
+enum TapFallback {
+    static var buttons: [ObjectIdentifier: (frame: CGRect, action: () -> Void)] = [:]
+    /// one gesture has come through, so they work here and the fallback stays out of the way
+    static var gesturesWork = false
+
+    static func note(_ b: PressState, _ action: @escaping () -> Void, isCovered: Bool) {
+        guard b.frameInBar.width > 0, !isCovered else { buttons[ObjectIdentifier(b)] = nil; return }
+        buttons[ObjectIdentifier(b)] = (b.frameInBar, action)
+    }
+
+    /// the smallest button under `x` (a button inside a group before the group)
+    static func action(at x: CGFloat) -> (() -> Void)? {
+        buttons.values.filter { $0.frame.width > 0 && $0.frame.minX <= x && x <= $0.frame.maxX }
+            .min { $0.frame.width < $1.frame.width }?.action
+    }
+}
+
+private struct CoveredKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// a panel is over these buttons, so a missed touch isn't theirs
+    var isCovered: Bool {
+        get { self[CoveredKey.self] }
+        set { self[CoveredKey.self] = newValue }
+    }
+}
+
+/// A plain tap area that isn't a glass button, such as the slider's end icons.
+private struct BarTap: ViewModifier {
+    let action: () -> Void
+    @StateObject private var b = PressState()
+    @Environment(\.isCovered) private var isCovered
+
+    func body(content: Content) -> some View {
+        let _ = TapFallback.note(b, action, isCovered: isCovered)
+        content
+            .contentShape(Rectangle())
+            .onTapGesture { TapFallback.gesturesWork = true; action() }
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { note(g.frame(in: .named("bar"))) }
+                    .onChange(of: g.frame(in: .named("bar"))) { _, f in note(f) }
+                    .onDisappear { TapFallback.buttons[ObjectIdentifier(b)] = nil }
+            })
+    }
+
+    private func note(_ frame: CGRect) {
+        b.frameInBar = frame
+        TapFallback.note(b, action, isCovered: isCovered)
+    }
+}
+
+extension View {
+    func onBarTap(_ action: @escaping () -> Void) -> some View { modifier(BarTap(action: action)) }
+}
+
 /// The last button let go of, in bar coordinates; fluid panels grow out of it.
 enum PressOrigin {
     static var frame: CGRect?
@@ -199,6 +256,7 @@ struct LiquidPress: ViewModifier {
     @Environment(\.theme) private var theme
     @Environment(\.studioInspecting) private var isInspecting
     @Environment(\.isFluid) private var isFluid
+    @Environment(\.isCovered) private var isCovered
 
     private var studioTarget: StudioTarget {
         if let k = role?.key { return .role(k) }
@@ -214,6 +272,8 @@ struct LiquidPress: ViewModifier {
         let pop: CGFloat = effect == .pop && b.isPressed ? (kind == .capsule ? 0.12 : 0.08) : 0
         let grow = keys ? -0.035 : pop + k * (kind == .capsule ? (minimal ? 0.08 : 0.1) : (minimal ? 0.05 : 0.04))
         let depth = theme.keyDepth(b.isPressed)
+        // the action can change without the frame changing (esc turning into Done)
+        let _ = TapFallback.note(b, action, isCovered: isCovered)
         bracketed(content)
             .symbolEffect(.bounce.down, options: .speed(1.5), value: isFluid && !keys ? b.taps : 0)
             .font(theme.font(13))
@@ -253,13 +313,18 @@ struct LiquidPress: ViewModifier {
                     .onAppear {
                         b.size = g.size
                         b.frameInBar = g.frame(in: .named("bar"))
+                        TapFallback.note(b, action, isCovered: isCovered)
                         // screenshot testing: -testPressed YES → buttons look pressed
                         if UserDefaults.standard.bool(forKey: "testPressed") {
                             b.isPressed = true; b.glow = 1; b.ripple = 0.45
                             b.position = CGPoint(x: g.size.width * 0.35, y: g.size.height * 0.4)
                         }
                     }
-                    .onChange(of: g.frame(in: .named("bar"))) { _, c in b.size = c.size; b.frameInBar = c }
+                    .onChange(of: g.frame(in: .named("bar"))) { _, c in
+                        b.size = c.size; b.frameInBar = c
+                        TapFallback.note(b, action, isCovered: isCovered)
+                    }
+                    .onDisappear { TapFallback.buttons[ObjectIdentifier(b)] = nil }
             })
             .background { if isInspecting { StudioHitReporter(target: studioTarget) } }
             .contentShape(Rectangle())
@@ -295,6 +360,7 @@ struct LiquidPress: ViewModifier {
                     withAnimation(Springs.follow) { TouchLight.shared.position.x = b.frameInBar.minX + e.location.x }
                 }
                 .onEnded { e in
+                    TapFallback.gesturesWork = true
                     // the size comes from layout; if it never arrived, judge by how far the finger moved
                     var isInside = b.size.width < 1 ? hypot(e.translation.width, e.translation.height) < 30
                         : CGRect(origin: .zero, size: b.size).insetBy(dx: -14, dy: -24).contains(e.location)
@@ -593,7 +659,7 @@ struct GlassSlider: View {
                 withAnimation(Springs.follow) { value = Float(min(1, max(0, e.location.x / max(1, w)))) }
                 onValueChange(value)
             }
-            .onEnded { _ in b.isPressed = false }
+            .onEnded { _ in b.isPressed = false; TapFallback.gesturesWork = true }
     }
 
     @ViewBuilder private func classic(_ w: CGFloat) -> some View {

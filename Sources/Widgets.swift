@@ -366,6 +366,7 @@ struct SystemBarWidgets: View {
     var body: some View {
         if let id = s.strip.first {
             AnyWidgetView(d: d, id: id)
+                .environment(\.isCovered, true) // the overlay takes the taps
                 .fixedSize()
                 .background(GeometryReader { g in
                     Color.clear.onAppear { slot.width = g.size.width }.onChange(of: g.size.width) { _, w in slot.width = w }
@@ -373,7 +374,7 @@ struct SystemBarWidgets: View {
                 .scaleEffect(slot.width > Self.slotWidth ? Self.slotWidth / slot.width : 1)
                 .frame(width: Self.slotWidth, height: Metrics.barHeight)
                 .id(id)
-                .overlay { Color.clear.contentShape(Rectangle()).onTapGesture { d.toggleWidgetPanel() } }
+                .overlay { Color.clear.onBarTap { d.toggleWidgetPanel() } }
                 .environment(\.theme, bare)
                 .font(bare.font(15))
         }

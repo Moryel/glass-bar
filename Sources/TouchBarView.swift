@@ -31,6 +31,7 @@ struct TouchBarView: View {
             .modifier(EntranceFlow(t: d.entrance, isOn: d.isFluid))
             .padding(.horizontal, 3)
             .opacity(sliderPanel == nil && d.popover == nil ? 1 : 0)
+            .environment(\.isCovered, sliderPanel != nil || d.popover != nil)
             // fluid: the buttons step aside quickly while the slider grows out of its button
             .animation(d.isFluid ? Springs.stepAside : nil, value: d.isFluid ? sliderPanel == nil && d.popover == nil : true)
             // while pressing and sliding the button stays in the hierarchy so the finger's movement isn't cut off
@@ -124,6 +125,7 @@ struct WithControlStrip<Content: View>: View {
     @ObservedObject var d: AppState
     var showsStrip = true
     @ViewBuilder var content: () -> Content
+    @Environment(\.isCovered) private var isUnderPanel
 
     var body: some View {
         let isCovered = d.isSiriActive
@@ -134,6 +136,7 @@ struct WithControlStrip<Content: View>: View {
                     .blur(radius: isCovered ? 1 : 0)
                     .opacity(isCovered ? 0.55 : 1)
                     .allowsHitTesting(!isCovered)
+                    .environment(\.isCovered, isCovered || isUnderPanel)
                 if d.isSiriActive {
                     if d.isFluid {
                         // flows out of the Siri button
@@ -427,8 +430,8 @@ struct PopUpSlider: View {
             HStack(spacing: 12) {
                 // the end icons also step down/up by one, like the original
                 Icon(isBrightness ? "sun.min.fill" : "speaker.fill").font(.bar(12))
-                    .frame(width: 30, height: Metrics.buttonHeight).contentShape(Rectangle())
-                    .onTapGesture { d.sliderStep(k, -1) }
+                    .frame(width: 30, height: Metrics.buttonHeight)
+                    .onBarTap { d.sliderStep(k, -1) }
                     .opacity(contents)
                 Group {
                     if isBrightness {
@@ -440,8 +443,8 @@ struct PopUpSlider: View {
                 .frame(width: max(30, w - 96))
                 .opacity(contents)
                 Icon(isBrightness ? "sun.max.fill" : "speaker.wave.3.fill").font(.bar(14))
-                    .frame(width: 30, height: Metrics.buttonHeight).contentShape(Rectangle())
-                    .onTapGesture { d.sliderStep(k, 1) }
+                    .frame(width: 30, height: Metrics.buttonHeight)
+                    .onBarTap { d.sliderStep(k, 1) }
             }
             .foregroundStyle(d.theme.buttonText)
             .padding(.horizontal, 6)
@@ -462,6 +465,9 @@ struct PopUpSlider: View {
             }
         }
         .frame(width: d.width, height: Metrics.barHeight)
+        // on its way out it still covers the buttons and would swallow the next touch
+        .allowsHitTesting(d.panel == k)
+        .environment(\.isCovered, d.panel != k)
     }
 }
 
@@ -700,6 +706,7 @@ struct FilmstripView: View {
                 }
                 .onEnded { _ in
                     b.isPressed = false
+                    TapFallback.gesturesWork = true
                     scrub(position, force: true)
                 })
         }
