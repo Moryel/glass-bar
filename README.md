@@ -76,7 +76,7 @@ Your installed themes and layouts are under Library, with updates when an author
 
 ![Installed themes](images/hub-installed.png)
 
-Settings live in the Hub too, so the menu bar menu stays short. **Publish…** on your own theme, layout or widget checks it, lists every file that would become public and opens the pull request page for you. The Hub window was built with AI assistance so I could spend more time on the theme engine and performance.
+Settings live in the Hub too, so the menu bar menu stays short. **Publish…** on your own theme, layout or widget checks it, lists every file that would become public and opens the pull request page for you.
 
 ## What it does
 
