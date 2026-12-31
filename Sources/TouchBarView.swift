@@ -663,7 +663,26 @@ struct FilmstripView: View {
         }
     }
 
+    @Environment(\.isCovered) private var isCovered
+
+    private func move(to v: CGFloat) {
+        b.isPressed = true
+        withAnimation(Springs.follow) { position = Float(min(1, max(0, v))) }
+        scrub(position)
+    }
+
+    private func letGo() {
+        b.isPressed = false
+        scrub(position, force: true)
+    }
+
+    private func note() {
+        let f = b.frameInBar
+        TapFallback.note(b, isCovered: isCovered, .init(frame: f, drag: { move(to: ($1 - f.minX) / max(1, f.width)) }, dragEnd: letGo, isSlider: true))
+    }
+
     var body: some View {
+        let _ = note()
         GeometryReader { g in
             let w = max(1, g.size.width), x = CGFloat(position) * w
             let n = max(1, filmstrip.images.count)
@@ -699,16 +718,14 @@ struct FilmstripView: View {
             .frame(height: g.size.height)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { e in
-                    b.isPressed = true
-                    withAnimation(Springs.follow) { position = Float(min(1, max(0, e.location.x / w))) }
-                    scrub(position)
-                }
+                .onChanged { e in TapFallback.gestureSeenAt = Date(); move(to: e.location.x / w) }
                 .onEnded { _ in
-                    b.isPressed = false
                     TapFallback.gesturesWork = true
-                    scrub(position, force: true)
+                    letGo()
                 })
+            .onAppear { b.frameInBar = g.frame(in: .named("bar")); note() }
+            .onChange(of: g.frame(in: .named("bar"))) { _, f in b.frameInBar = f; note() }
+            .onDisappear { TapFallback.forget(b) }
         }
         .frame(height: Metrics.buttonHeight)
     }
@@ -851,6 +868,7 @@ struct AppArea: View {
                     Icon("app")
                 }
             }
+            .whenHeld(d.showAppOwnControls)
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in d.showAppOwnControls() })
             }
             AppSwap(d: d) {

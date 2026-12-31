@@ -66,21 +66,51 @@ final class PressState: ObservableObject {
 }
 
 /// On some Macs the bar's view gets the touches but the buttons' gestures never do (issue #2). The view then
-/// taps the button under the finger itself.
+/// taps, holds or drags what is under the finger itself.
 enum TapFallback {
-    static var buttons: [ObjectIdentifier: (frame: CGRect, action: () -> Void)] = [:]
-    /// one gesture has come through, so they work here and the fallback stays out of the way
-    static var gesturesWork = false
-
-    static func note(_ b: PressState, _ action: @escaping () -> Void, isCovered: Bool) {
-        guard b.frameInBar.width > 0, !isCovered else { buttons[ObjectIdentifier(b)] = nil; return }
-        buttons[ObjectIdentifier(b)] = (b.frameInBar, action)
+    struct Target {
+        var frame: CGRect
+        var action: () -> Void = {}
+        var hold: (() -> Void)?
+        /// where the finger went down and where it is now, in bar coordinates
+        var drag: ((CGFloat, CGFloat) -> Void)?
+        var dragEnd: (() -> Void)?
+        /// a slider goes to the finger right away, a button only once the finger slides
+        var isSlider = false
+        weak var state: PressState?
     }
 
-    /// the smallest button under `x` (a button inside a group before the group)
-    static func action(at x: CGFloat) -> (() -> Void)? {
-        buttons.values.filter { $0.frame.width > 0 && $0.frame.minX <= x && x <= $0.frame.maxX }
-            .min { $0.frame.width < $1.frame.width }?.action
+    static var targets: [ObjectIdentifier: Target] = [:]
+    /// one gesture has come through, so they work here and the fallback stays out of the way
+    static var gesturesWork = false
+    /// the last time a gesture saw the finger
+    static var gestureSeenAt = Date.distantPast
+
+    static func note(_ b: PressState, isCovered: Bool, _ target: Target) {
+        guard target.frame.width > 0, !isCovered else { targets[ObjectIdentifier(b)] = nil; return }
+        targets[ObjectIdentifier(b)] = target
+    }
+
+    static func forget(_ b: PressState) { targets[ObjectIdentifier(b)] = nil }
+
+    /// The smallest one under `x` (a button inside a group before the group). A touch in a gap or at the very
+    /// edge of the bar goes to the nearest one.
+    static func target(at x: CGFloat) -> Target? {
+        func distance(_ f: CGRect) -> CGFloat { max(f.minX - x, x - f.maxX, 0) }
+        return targets.values.filter { distance($0.frame) <= 6 }
+            .min { (distance($0.frame), $0.frame.width) < (distance($1.frame), $1.frame.width) }
+    }
+
+    /// the button lights up for a moment, so a tap can be seen
+    static func flash(_ b: PressState?) {
+        guard let b else { return }
+        b.position = CGPoint(x: b.size.width / 2, y: b.size.height / 2)
+        b.isPressed = true
+        b.glow = 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            b.isPressed = false
+            withAnimation(.easeOut(duration: 0.4)) { b.glow = 0 }
+        }
     }
 }
 
@@ -100,22 +130,19 @@ private struct BarTap: ViewModifier {
     @Environment(\.isCovered) private var isCovered
 
     func body(content: Content) -> some View {
-        let _ = TapFallback.note(b, action, isCovered: isCovered)
+        let _ = note()
         content
             .contentShape(Rectangle())
             .onTapGesture { TapFallback.gesturesWork = true; action() }
             .background(GeometryReader { g in
                 Color.clear
-                    .onAppear { note(g.frame(in: .named("bar"))) }
-                    .onChange(of: g.frame(in: .named("bar"))) { _, f in note(f) }
-                    .onDisappear { TapFallback.buttons[ObjectIdentifier(b)] = nil }
+                    .onAppear { b.frameInBar = g.frame(in: .named("bar")); note() }
+                    .onChange(of: g.frame(in: .named("bar"))) { _, f in b.frameInBar = f; note() }
+                    .onDisappear { TapFallback.forget(b) }
             })
     }
 
-    private func note(_ frame: CGRect) {
-        b.frameInBar = frame
-        TapFallback.note(b, action, isCovered: isCovered)
-    }
+    private func note() { TapFallback.note(b, isCovered: isCovered, .init(frame: b.frameInBar, action: action)) }
 }
 
 extension View {
@@ -248,6 +275,8 @@ struct LiquidPress: ViewModifier {
     /// called with the horizontal offset when pressing and sliding sideways (like brightness/volume)
     var onSlide: ((CGFloat) -> Void)? = nil
     var onSlideEnd: (() -> Void)? = nil
+    /// for the fallback only, the gesture itself is on the button
+    var onHold: (() -> Void)? = nil
     /// position in the group: the first/last item's highlight follows the capsule's rounded end
     var isLeadingEnd = false
     var isTrailingEnd = false
@@ -273,7 +302,7 @@ struct LiquidPress: ViewModifier {
         let grow = keys ? -0.035 : pop + k * (kind == .capsule ? (minimal ? 0.08 : 0.1) : (minimal ? 0.05 : 0.04))
         let depth = theme.keyDepth(b.isPressed)
         // the action can change without the frame changing (esc turning into Done)
-        let _ = TapFallback.note(b, action, isCovered: isCovered)
+        let _ = note()
         bracketed(content)
             .symbolEffect(.bounce.down, options: .speed(1.5), value: isFluid && !keys ? b.taps : 0)
             .font(theme.font(13))
@@ -313,7 +342,7 @@ struct LiquidPress: ViewModifier {
                     .onAppear {
                         b.size = g.size
                         b.frameInBar = g.frame(in: .named("bar"))
-                        TapFallback.note(b, action, isCovered: isCovered)
+                        note()
                         // screenshot testing: -testPressed YES → buttons look pressed
                         if UserDefaults.standard.bool(forKey: "testPressed") {
                             b.isPressed = true; b.glow = 1; b.ripple = 0.45
@@ -322,9 +351,9 @@ struct LiquidPress: ViewModifier {
                     }
                     .onChange(of: g.frame(in: .named("bar"))) { _, c in
                         b.size = c.size; b.frameInBar = c
-                        TapFallback.note(b, action, isCovered: isCovered)
+                        note()
                     }
-                    .onDisappear { TapFallback.buttons[ObjectIdentifier(b)] = nil }
+                    .onDisappear { TapFallback.forget(b) }
             })
             .background { if isInspecting { StudioHitReporter(target: studioTarget) } }
             .contentShape(Rectangle())
@@ -338,6 +367,7 @@ struct LiquidPress: ViewModifier {
             .zIndex(b.isPressed ? 1 : 0)
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { e in
+                    TapFallback.gestureSeenAt = Date()
                     if !b.isPressed {
                         b.isPressed = true
                         b.pressedAt = Date()
@@ -379,6 +409,11 @@ struct LiquidPress: ViewModifier {
                         action()
                     }
                 })
+    }
+
+    private func note() {
+        TapFallback.note(b, isCovered: isCovered, .init(frame: b.frameInBar, action: action, hold: onHold,
+                                                        drag: onSlide.map { slide in { slide($1 - $0) } }, dragEnd: onSlideEnd, state: b))
     }
 }
 
@@ -473,6 +508,7 @@ struct GlassButton<Label: View>: View {
     var isScrollable = false
     var onSlide: ((CGFloat) -> Void)? = nil
     var onSlideEnd: (() -> Void)? = nil
+    var onHold: (() -> Void)? = nil
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -482,9 +518,15 @@ struct GlassButton<Label: View>: View {
             .frame(width: theme.isSkin ? nil : width)
             .frame(minWidth: theme.isSkin ? width : nil)
             .frame(height: Metrics.buttonHeight)
-            .modifier(LiquidPress(role: highlight, isScrollable: isScrollable, onSlide: onSlide, onSlideEnd: onSlideEnd, action: action))
+            .modifier(LiquidPress(role: highlight, isScrollable: isScrollable, onSlide: onSlide, onSlideEnd: onSlideEnd, onHold: onHold, action: action))
             .frame(height: Metrics.buttonHeight)
             .modifier(FlowingButton())
+    }
+
+    func whenHeld(_ k: @escaping () -> Void) -> Self {
+        var t = self
+        t.onHold = k
+        return t
     }
 
     /// Press and slide changes the value (the original brightness/volume behavior).
@@ -564,10 +606,12 @@ struct GlassSlider: View {
     @StateObject private var b = PressState()
     @Environment(\.theme) private var theme
     @Environment(\.studioInspecting) private var isInspecting
+    @Environment(\.isCovered) private var isCovered
 
     // One gesture on a container that outlives the three looks: switching between a glass and a skinned theme
     // mid-drag replaces the look, and a gesture attached to it would end without onEnded (the knob stays a lens).
     var body: some View {
+        let _ = note()
         GeometryReader { g in
             let w = max(1, g.size.width)
             ZStack {
@@ -577,6 +621,9 @@ struct GlassSlider: View {
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
             .gesture(dragGesture(w))
+            .onAppear { b.frameInBar = g.frame(in: .named("bar")); note() }
+            .onChange(of: g.frame(in: .named("bar"))) { _, f in b.frameInBar = f; note() }
+            .onDisappear { TapFallback.forget(b) }
         }
         .frame(height: Metrics.buttonHeight)
         .background { if isInspecting { StudioHitReporter(target: .slider) } }
@@ -654,12 +701,20 @@ struct GlassSlider: View {
 
     private func dragGesture(_ w: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .onChanged { e in
-                if !b.isPressed { b.isPressed = true }
-                withAnimation(Springs.follow) { value = Float(min(1, max(0, e.location.x / max(1, w)))) }
-                onValueChange(value)
-            }
+            .onChanged { e in TapFallback.gestureSeenAt = Date(); move(to: e.location.x / w) }
             .onEnded { _ in b.isPressed = false; TapFallback.gesturesWork = true }
+    }
+
+    private func move(to v: CGFloat) {
+        if !b.isPressed { b.isPressed = true }
+        withAnimation(Springs.follow) { value = Float(min(1, max(0, v))) }
+        onValueChange(value)
+    }
+
+    private func note() {
+        let f = b.frameInBar
+        TapFallback.note(b, isCovered: isCovered, .init(frame: f, drag: { move(to: ($1 - f.minX) / max(1, f.width)) },
+                                                        dragEnd: { b.isPressed = false }, isSlider: true))
     }
 
     @ViewBuilder private func classic(_ w: CGFloat) -> some View {

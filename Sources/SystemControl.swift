@@ -348,33 +348,64 @@ enum InputLog {
 
 /// The bar's view; only logs what reaches it and passes everything on.
 final class LoggingHostingView<Content: View>: NSHostingView<Content> {
-    private var touchStart: (x: CGFloat, at: Date)?
+    private var touchStart: (x: CGFloat, at: Date, target: TapFallback.Target?)?
+    private var isDragging = false
 
     override func touchesBegan(with event: NSEvent) {
         let t = event.touches(matching: .began, in: self).first
         InputLog.note("touch begins at \(Int(t?.location(in: self).x ?? -1)), \(t?.type == .direct ? "direct" : "indirect")")
-        if let t { touchStart = (t.location(in: self).x, Date()) }
+        if let t, touchStart == nil {
+            let x = t.location(in: self).x
+            // kept from here on: the button goes under the slider once the finger slides
+            touchStart = (x, Date(), TapFallback.target(at: x))
+            isDragging = false
+        }
         super.touchesBegan(with: event)
+    }
+
+    override func touchesMoved(with event: NSEvent) {
+        super.touchesMoved(with: event)
+        guard !TapFallback.gesturesWork, let start = touchStart, TapFallback.gestureSeenAt < start.at,
+              let drag = start.target?.drag, let t = event.touches(matching: .moved, in: self).first else { return }
+        let x = t.location(in: self).x
+        guard isDragging || start.target?.isSlider == true || abs(x - start.x) > 6 else { return }
+        if !isDragging { InputLog.note("no gesture saw the drag at \(Int(start.x)), moving it here") }
+        isDragging = true
+        drag(start.x, x)
     }
 
     override func touchesEnded(with event: NSEvent) {
         super.touchesEnded(with: event)
         guard let start = touchStart, let t = event.touches(matching: .ended, in: self).first else { return }
+        let x = t.location(in: self).x, heldFor = Date().timeIntervalSince(start.at), wasDragging = isDragging
         touchStart = nil
-        let x = t.location(in: self).x, heldFor = Date().timeIntervalSince(start.at)
+        isDragging = false
+        if wasDragging { start.target?.dragEnd?(); return }
         // let SwiftUI handle the same touch first
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             guard !TapFallback.gesturesWork else { return }
-            let isTap = abs(x - start.x) < 12 && heldFor < 1
-            let action = isTap ? TapFallback.action(at: start.x) : nil
-            InputLog.note("touch ends at \(Int(x)), no button saw it\(action != nil ? ", tapped the one under it" : "")")
-            action?()
+            guard abs(x - start.x) < 12, let target = start.target else {
+                InputLog.note("touch ends at \(Int(x)), no button saw it")
+                return
+            }
+            let f = target.frame, isHeld = target.hold != nil && heldFor >= 0.6
+            guard isHeld || target.isSlider || heldFor < 1 else { return }
+            InputLog.note("touch ends at \(Int(x)), no button saw it, \(isHeld ? "held" : "tapped") the one at \(Int(f.minX))-\(Int(f.maxX))")
+            if target.isSlider {
+                target.drag?(start.x, x)
+                target.dragEnd?()
+            } else {
+                TapFallback.flash(target.state)
+                if isHeld { target.hold?() } else { target.action() }
+            }
         }
     }
 
     override func touchesCancelled(with event: NSEvent) {
         if touchStart != nil { InputLog.note("touch cancelled") }
+        if isDragging { touchStart?.target?.dragEnd?() }
         touchStart = nil
+        isDragging = false
         super.touchesCancelled(with: event)
     }
 
