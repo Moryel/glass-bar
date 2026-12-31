@@ -8,7 +8,7 @@ A free, open-source replacement for the Touch Bar on MacBook Pros from 2018 on (
 
 [Download](#download) · [Themes](#themes) · [Widgets and the Dock](#widgets-and-the-dock) · [Layouts](#layouts) · [Hub](#glassbar-hub) · [Security](#security) · [Build](#build-from-source)
 
-💬 [Join the community on Discord](https://discord.gg/fpPaKMakrS)
+💬 [Join the community on Discord](https://discord.gg/6EbyyRP4E6)
 
 **New in 2.1:** Theme Studio, Layout Studio, widgets you can write yourself, the Dock, and the Original theme. [Release notes](https://github.com/Moryel/glass-bar/releases/latest)
 
